@@ -41,7 +41,7 @@ const FORMULAS: { nombre: string; formula: string; explicacion: ReactNode }[] = 
   {
     nombre: "Alerta de sobreconsumo",
     formula: "I_rms > I_nominal × (1 + margen)  durante  T segundos",
-    explicacion: "I_nominal = P_nominal / V del catálogo. Margen y T se configuran por aparato; como máximo un aviso cada 30 min.",
+    explicacion: "I_nominal = P_nominal / V del catálogo. Margen y T se configuran por aparato; como máximo un aviso por minuto.",
   },
 ];
 

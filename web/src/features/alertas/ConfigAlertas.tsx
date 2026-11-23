@@ -138,7 +138,7 @@ function Formulario({ m }: { m: Medidor }) {
       </fieldset>
 
       <p className="text-xs text-slate-500 dark:text-slate-400">
-        Como máximo 1 aviso cada 30 minutos por medidor. Te avisamos por correo y con notificación push (actívala en Ajustes).
+        Como máximo 1 aviso por minuto por medidor. Te avisamos por correo y con notificación push (actívala en Ajustes).
       </p>
       {guardar.isError && <p role="alert" className="text-sm text-red-600">{mensajeError(guardar.error)}</p>}
       <Boton type="submit" bloque cargando={guardar.isPending}>Guardar</Boton>

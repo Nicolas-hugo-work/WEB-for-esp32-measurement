@@ -45,7 +45,9 @@ Funcionan en **http://localhost:4173**: para el navegador, `localhost` cuenta co
 2. Revisa que Windows deje mostrar notificaciones de Chrome (*Configuración → Sistema → Notificaciones*) y que el modo «No molestar» esté apagado.
 3. Deja Chrome abierto. Cuando el aparato pase el límite, llega la notificación, y al tocarla se abre el dashboard.
 
-El sistema manda **como máximo una alerta cada 30 min** por medidor. Si ensayas antes de la defensa, deja pasar 30 min desde la última alerta para que la demostración salga en vivo.
+El sistema manda **como máximo una alerta por minuto** por medidor, para no llenar de avisos mientras el sobreconsumo continúa. Antes eran 30 min.
+
+Para que en la nube sea 1 min, pega el contenido de `supabase/migrations/20261123000000_enfriamiento_1min.sql` en el **SQL Editor** de Supabase y ejecútalo (una sola vez).
 
 ## Guion sugerido (≈ 10 min)
 1. **Proyecto:** el problema, el recorrido de la señal (sensor → divisor → ADC → nube → web) y las fórmulas.

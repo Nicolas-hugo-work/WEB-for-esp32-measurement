@@ -114,6 +114,16 @@ ok(marcarB.data?.length === 0, "B no puede marcar alertas de A");
 const marcar = await A.c.from("alertas").update({ leida: true }).eq("leida", false).select();
 ok(marcar.data?.length === 1, "A marca todas como leídas");
 
+// --- enfriamiento entre alertas (defensa: 1 min)
+const contarAlertas = async () =>
+  (await admin.from("alertas").select("id_alerta", { count: "exact", head: true }).eq("id_medidor", id_medidor)).count;
+await post("ingest", { fw: "t", lecturas: lote(2.0) }, token);
+ok((await contarAlertas()) === 1, "Sobreconsumo seguido: no repite la alerta enseguida (enfriamiento)");
+await admin.from("alertas").update({ fecha_hora: new Date(Date.now() - 2 * 60_000).toISOString() }).eq("id_medidor", id_medidor);
+await new Promise((r) => setTimeout(r, 1100)); // lecturas de un segundo nuevo
+await post("ingest", { fw: "t", lecturas: lote(2.0) }, token);
+ok((await contarAlertas()) === 2, "Si la última alerta fue hace 2 min, vuelve a avisar (enfriamiento de 1 min)");
+
 // --- fallas
 const f = await post("ingest", { fw: "t", lecturas: [], falla: { codigo: "CERO_FALLIDO", bias_v: 1.6 } }, token);
 const { data: fallas } = await A.c.from("fallas_hardware").select("codigo").eq("id_medidor", id_medidor);
