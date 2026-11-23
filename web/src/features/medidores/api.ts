@@ -3,6 +3,9 @@ import { supabase } from "../../lib/supabase";
 import { sinError, talVez } from "../../lib/errores";
 import type { TramoHora } from "../../lib/fechas";
 
+/** El ESP32 envía cada 3 s: consultar cada 2 s deja la vista en vivo casi al instante. */
+const INTERVALO_VIVO_MS = 2_000;
+
 const SELECT_MEDIDOR =
   "id_medidor, nombre, activo, ultima_conexion, firmware_version, creado_en, recalibrar_solicitado, aparato:aparatos_instalados(id_aparato, id_catalogo, id_ubicacion, alias, alerta_activa, umbral_corriente_a, margen_alerta_pct, segundos_sostenido, ubicacion:ubicaciones(nombre), catalogo:catalogo_aparatos(tipo, marca, modelo, potencia_nominal_w, corriente_nominal_a))";
 
@@ -39,7 +42,7 @@ export function useUltimasLecturas(ids: number[]) {
   return useQuery({
     queryKey: ["ultima", ids.join(",")],
     enabled: ids.length > 0,
-    refetchInterval: 5_000,
+    refetchInterval: INTERVALO_VIVO_MS,
     queryFn: async () => {
       const filas = sinError(
         await supabase.from("ultima_lectura").select("id_medidor, fecha_hora, corriente_a").in("id_medidor", ids),
@@ -100,7 +103,7 @@ export function useLecturasVivo(id: number) {
   const clave = ["vivo", id];
   return useQuery({
     queryKey: clave,
-    refetchInterval: 5_000,
+    refetchInterval: INTERVALO_VIVO_MS,
     queryFn: async () => {
       const previas = qc.getQueryData<Lectura[]>(clave) ?? [];
       const corte = Date.now() - VENTANA_VIVO_MS;

@@ -8,7 +8,7 @@
 //      Monitor Serie muestran la MAC del ESP32.
 //   2) npm run preparar-demo  -> vincula esa MAC con la cuenta de la demo y escribe
 //      config.h con las redes WiFi y la clave (DEVICE_TOKEN).
-//   3) Vuelve a subir el firmware. Desde ahi se conecta solo y envia un lote cada 15 s.
+//   3) Vuelve a subir el firmware. Desde ahi se conecta solo y envia un lote cada 3 s.
 //   El cero se calibra (aparato APAGADO) al cambiar la clave, cuando la web lo pide con
 //   "Recalibrar cero" o enviando "c" por el Monitor Serie.
 
@@ -37,7 +37,7 @@ constexpr char RUTA_INGEST[] = "/functions/v1/ingest";
 constexpr char FIRMWARE_VERSION[] = "3.0.0";
 
 constexpr uint32_t INTERVALO_LECTURA_MS = 1000;   // una lectura por segundo
-constexpr uint32_t INTERVALO_ENVIO_MS = 15000;    // un lote cada 15 s
+constexpr uint32_t INTERVALO_ENVIO_MS = 3000;     // un lote cada 3 s: la web en vivo se ve casi al instante
 constexpr uint32_t REINTENTO_FALLA_MS = 5000;     // minimo entre envios urgentes
 constexpr uint32_t REPETIR_FALLA_MS = 300000;     // repetir una falla persistente cada 5 min
 constexpr uint8_t MAX_MUESTRAS = 60;              // buffer: 1 minuto sin WiFi
@@ -53,7 +53,7 @@ constexpr uint8_t PIN_SCL = 22;
 constexpr uint8_t PASADAS = 5;
 constexpr double CALIBRACION = 1.0;
 constexpr double VOLTAJE_RED = 220.0;
-constexpr double ALPHA = 0.25;
+constexpr double ALPHA = 0.5;  // filtro suave; los picos ya los quita la mediana
 constexpr uint16_t MUESTRAS = 1000;
 constexpr uint32_t PERIODO_US = 500;
 constexpr uint8_t VENTANAS_CERO = 8;

@@ -147,7 +147,7 @@ function DetalleMedidor({ m, volver }: { m: Medidor; volver?: React.ReactNode })
           </div>
         ) : (
           <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
-            {m.activo ? "Sin lecturas en los últimos 10 minutos. El medidor envía datos cada 15 s." : "Este medidor está desvinculado."}
+            {m.activo ? "Sin lecturas en los últimos 10 minutos. El medidor envía datos cada 3 s." : "Este medidor está desvinculado."}
           </p>
         )}
       </Tarjeta>

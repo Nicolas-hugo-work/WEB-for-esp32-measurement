@@ -1,6 +1,6 @@
 /** Voltaje de la red usado para estimar la potencia aparente (decisión P15). */
 export const VOLTAJE_RED = 220;
-/** Si no llega nada en este tiempo, el medidor está "sin conexión" (envía cada 15 s). */
+/** Si no llega nada en este tiempo, el medidor está "sin conexión" (envía cada 3 s). */
 export const SEGUNDOS_EN_LINEA = 60;
 /** Tarifa orientativa si el usuario no configuró la suya (Bs por kWh). */
 export const TARIFA_POR_DEFECTO = 0.8;

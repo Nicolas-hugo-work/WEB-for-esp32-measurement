@@ -12,7 +12,7 @@ const ETAPAS: { titulo: string; detalle: string }[] = [
   { titulo: "Aparato + sensor SCT-013", detalle: "Transformador de corriente no invasivo (50 A → 1 V). El cable pasa por la pinza sin cortarlo." },
   { titulo: "Acondicionamiento", detalle: "Divisor resistivo + capacitor: centra la señal alterna en ~1,65 V para que el ADC lea la onda completa." },
   { titulo: "ESP32 (ADC, GPIO34)", detalle: "1000 muestras en 0,5 s → valor eficaz (RMS) restando el ruido calibrado. Una lectura por segundo; la OLED la muestra." },
-  { titulo: "WiFi + HTTPS", detalle: "Cada 15 s envía un lote de lecturas a la función «ingest» con su clave de dispositivo." },
+  { titulo: "WiFi + HTTPS", detalle: "Cada 3 s envía un lote de lecturas a la función «ingest» con su clave de dispositivo." },
   { titulo: "Supabase (PostgreSQL)", detalle: "Guarda las lecturas, resume por hora, evalúa el sobreconsumo y crea las alertas. Cada usuario solo ve lo suyo (RLS)." },
   { titulo: "Página web", detalle: "Dashboard en vivo, histórico, costo en Bs, alertas en pantalla y notificaciones push." },
 ];
