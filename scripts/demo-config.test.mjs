@@ -1,7 +1,12 @@
 // Pruebas de las funciones puras de preparar-demo (runner nativo de Node: `node --test scripts/`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cadenaC, generarConfigH, leerNumeroPositivo, leerRedWifi, macValida, normalizarMac } from "./demo-config.mjs";
+import { cadenaC, generarConfigH, leerNumeroPositivo, leerRedWifi, leerVariablesEnv, macValida, normalizarMac } from "./demo-config.mjs";
+
+test("leerVariablesEnv lee un archivo .env (comentarios, espacios y comillas)", () => {
+  const texto = '# comentario\nVITE_DEMO_EMAIL = yo@x.com\nVITE_DEMO_PASSWORD="a=b#c"\n\nVACIA=\n';
+  assert.deepEqual(leerVariablesEnv(texto), { VITE_DEMO_EMAIL: "yo@x.com", VITE_DEMO_PASSWORD: "a=b#c", VACIA: "" });
+});
 
 test("leerNumeroPositivo acepta coma decimal y rechaza lo que no es un número positivo", () => {
   assert.equal(leerNumeroPositivo("1,5", "--umbral"), 1.5);

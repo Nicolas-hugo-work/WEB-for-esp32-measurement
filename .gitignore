@@ -18,3 +18,4 @@ web/.vite/
 
 # Firmware: claves WiFi y del medidor (se genera con npm run preparar-demo)
 firmware/medidor_v2/config.h
+web/dist-defensa/

@@ -5,16 +5,22 @@
 //   npm run preparar-demo -- --mac A4:CF:12:9B:00:7E --wifi "Casa:clave" --wifi "Hotspot:clave" \
 //        --aparato Plancha --nombre "Plancha" [--umbral 1,5 --segundos 10] [--local] [--salida ruta/config.h]
 //
-// Correo y contraseña de la cuenta demo: --email/--clave o DEMO_EMAIL/DEMO_PASSWORD
-// (si faltan, se preguntan). Volver a ejecutarlo con la misma MAC conserva el historial.
-import { readFileSync, writeFileSync } from "node:fs";
+// Correo y contraseña de la cuenta: --email/--clave, DEMO_EMAIL/DEMO_PASSWORD o, por defecto,
+// la cuenta de web/.env.defensa.local (la misma con la que entra `npm run defensa`). Volver a ejecutarlo con la misma MAC conserva el historial.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
-import { generarConfigH, leerNumeroPositivo, leerRedWifi, macValida, normalizarMac } from "./demo-config.mjs";
+import { generarConfigH, leerNumeroPositivo, leerRedWifi, leerVariablesEnv, macValida, normalizarMac } from "./demo-config.mjs";
 
 const RAIZ = new URL("..", import.meta.url);
 const CONFIG_H = new URL("firmware/medidor_v2/config.h", RAIZ);
 const VERSION_FIRMWARE = "3.0.0"; // la del firmware de la defensa (FIRMWARE_VERSION en el .ino)
+
+/** Variables de un archivo .env del proyecto web ({} si no existe). */
+function variablesWeb(archivo) {
+  const ruta = new URL(`web/${archivo}`, RAIZ);
+  return existsSync(ruta) ? leerVariablesEnv(readFileSync(ruta, "utf8")) : {};
+}
 
 // ---------------------------------------------------------------- línea de comandos
 function leerOpciones(argv) {
@@ -45,8 +51,9 @@ async function preguntar(rl, texto, valor) {
 async function pedirDatos(opciones) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const email = await preguntar(rl, "Correo de la cuenta demo: ", opciones.email ?? process.env.DEMO_EMAIL);
-    const clave = await preguntar(rl, "Contraseña de la cuenta demo: ", opciones.clave ?? process.env.DEMO_PASSWORD);
+    const cuenta = variablesWeb(".env.defensa.local");
+    const email = await preguntar(rl, "Correo de la cuenta: ", opciones.email ?? process.env.DEMO_EMAIL ?? cuenta.VITE_DEMO_EMAIL);
+    const clave = await preguntar(rl, "Contraseña de la cuenta: ", opciones.clave ?? process.env.DEMO_PASSWORD ?? cuenta.VITE_DEMO_PASSWORD);
     const mac = normalizarMac(await preguntar(rl, "MAC del ESP32 (la muestra la OLED o el Monitor Serie): ", opciones.mac));
     if (!macValida(mac)) throw new Error(`MAC inválida: ${mac}`);
     const textosWifi = opciones.wifi.length ? opciones.wifi : [await preguntar(rl, "Red WiFi (SSID:clave): ")];
@@ -68,11 +75,10 @@ async function pedirDatos(opciones) {
 }
 
 // ---------------------------------------------------------------- destino (nube o local)
-/** La nube: los mismos valores públicos con los que se publica la web (web/.env.production). */
+/** La nube: los mismos valores públicos que usa la web del modo defensa (web/.env.defensa). */
 function destinoNube() {
-  const env = readFileSync(new URL("web/.env.production", RAIZ), "utf8");
-  const leer = (n) => env.match(new RegExp(`^${n}=(.+)$`, "m"))?.[1].trim();
-  return validarDestino({ url: leer("VITE_SUPABASE_URL"), key: leer("VITE_SUPABASE_PUBLISHABLE_KEY") }, "web/.env.production");
+  const env = variablesWeb(".env.defensa");
+  return validarDestino({ url: env.VITE_SUPABASE_URL, key: env.VITE_SUPABASE_PUBLISHABLE_KEY }, "web/.env.defensa");
 }
 
 /** Supabase local (npm run db:start). */

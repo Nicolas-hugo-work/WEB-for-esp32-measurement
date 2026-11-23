@@ -1,6 +1,6 @@
 # Mi Consumo: web del medidor ESP32
 
-**Modo defensa** (login automático y dashboard directo): ver [DEFENSA.md](../DEFENSA.md). Se activa con `VITE_DEMO_EMAIL` y `VITE_DEMO_PASSWORD`.
+**Modo defensa** (login automático y dashboard directo, en la laptop): `npm run defensa` → http://localhost:4173. Ver [DEFENSA.md](../DEFENSA.md).
 
 **Producción:** https://mi-consumo-mu.vercel.app (Vercel, proyecto `mi-consumo`, se despliega solo con cada push a `main`).
 

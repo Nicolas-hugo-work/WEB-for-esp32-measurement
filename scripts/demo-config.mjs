@@ -9,6 +9,16 @@ export function leerRedWifi(texto) {
   return { ssid, clave: texto.slice(i + 1) };
 }
 
+/** Variables de un archivo .env (CLAVE=valor; ignora comentarios y quita comillas que envuelven el valor). */
+export function leerVariablesEnv(texto) {
+  const variables = {};
+  for (const linea of texto.split(/\r?\n/)) {
+    const m = linea.match(/^\s*([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/);
+    if (m) variables[m[1]] = m[2].replace(/^"(.*)"$|^'(.*)'$/, "$1$2");
+  }
+  return variables;
+}
+
 /** Número > 0 de la línea de comandos (acepta coma decimal: "1,5"). Sin valor → undefined. */
 export function leerNumeroPositivo(texto, opcion) {
   if (texto === undefined) return undefined;
