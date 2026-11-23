@@ -173,9 +173,9 @@ export function EliminarMedidor({ m, abierto, onCerrar }: Props) {
   );
 }
 
-export function RecalibrarMedidor({ m, abierto, onCerrar }: Props) {
+/** Al enviar el pedido avisa con el calibracion_en actual, para detectar después el resultado nuevo. */
+export function RecalibrarMedidor({ m, abierto, onCerrar, onEnviado }: Props & { onEnviado: (calibracionAntes: string | null) => void }) {
   const recalibrar = useRecalibrar();
-  const avisar = useAviso();
   const compatible = firmwareRecalibra(m.firmware_version);
   return (
     <Dialogo abierto={abierto} onCerrar={onCerrar} titulo="Recalibrar el cero">
@@ -183,8 +183,8 @@ export function RecalibrarMedidor({ m, abierto, onCerrar }: Props) {
         <p>Úsalo si el medidor marca corriente con el aparato apagado.</p>
         <ol className="list-decimal space-y-1 pl-5">
           <li><strong>Apaga el aparato</strong> (o saca el sensor del cable) antes de continuar.</li>
-          <li>Toca «Recalibrar». El medidor recibe el pedido en su próximo envío (hasta 15 s).</li>
-          <li>La pantalla del medidor muestra «CALIBRO RUIDO». <strong>No enciendas el aparato</strong> hasta que vuelva a mostrar la corriente (unos 30 s en total).</li>
+          <li>Toca «Recalibrar». El medidor recibe el pedido en su próximo envío (unos segundos).</li>
+          <li>La pantalla del medidor muestra «CALIBRO RUIDO». <strong>No enciendas el aparato</strong> hasta que la web confirme el resultado (unos 10 s).</li>
         </ol>
         {!compatible && (
           <p className="rounded-xl bg-amber-50 px-3 py-2 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
@@ -200,7 +200,7 @@ export function RecalibrarMedidor({ m, abierto, onCerrar }: Props) {
           onClick={() =>
             recalibrar.mutate(m.id_medidor, {
               onSuccess: () => {
-                avisar("Pedido enviado: mantén el aparato apagado unos 30 s");
+                onEnviado(m.calibracion_en);
                 onCerrar();
               },
             })

@@ -51,11 +51,23 @@ Deno.serve(async (req) => {
   }
   const fw = typeof body.fw === "string" ? body.fw.slice(0, 20) : null;
 
+  // Resultado de una calibración del cero (firmware 3.0+): {"ok":true,"ruido_a":0.106} o {"ok":false,"motivo":"..."}
+  let calibracion: { ok: boolean; ruido_a: number | null; motivo: string | null } | null = null;
+  const cal = body.calibracion as Record<string, unknown> | undefined;
+  if (cal && typeof cal === "object" && typeof cal.ok === "boolean") {
+    calibracion = {
+      ok: cal.ok,
+      ruido_a: typeof cal.ruido_a === "number" && Number.isFinite(cal.ruido_a) ? cal.ruido_a : null,
+      motivo: typeof cal.motivo === "string" ? cal.motivo.slice(0, 20) : null,
+    };
+  }
+
   const { data, error } = await admin.rpc("ingestar_lotes", {
     p_token_hash: await sha256Hex(token),
     p_lecturas: lecturas,
     p_falla: falla,
     p_firmware: fw,
+    p_calibracion: calibracion,
   });
   if (error) {
     console.error("ingestar_lotes", error);

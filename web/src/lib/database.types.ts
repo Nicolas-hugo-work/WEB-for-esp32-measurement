@@ -247,14 +247,14 @@ isOneToOne: false
                   ]
                 },"medidores_esp32": {
                   Row: {
-                    "activo": boolean,"creado_en": string,"firmware_version": string | null,"id_medidor": number,"id_usuario": string,"mac_address": unknown,"nombre": string | null,"recalibrar_solicitado": boolean,"token_hash": string,"ultima_conexion": string | null
+                    "activo": boolean,"calibracion_en": string | null,"calibracion_motivo": string | null,"calibracion_ok": boolean | null,"calibracion_ruido_a": number | null,"creado_en": string,"firmware_version": string | null,"id_medidor": number,"id_usuario": string,"mac_address": unknown,"nombre": string | null,"recalibrar_solicitado": boolean,"token_hash": string,"ultima_conexion": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "activo"?: boolean,"creado_en"?: string,"firmware_version"?: string | null,"id_medidor"?: never,"id_usuario": string,"mac_address": unknown,"nombre"?: string | null,"recalibrar_solicitado"?: boolean,"token_hash": string,"ultima_conexion"?: string | null
+                    "activo"?: boolean,"calibracion_en"?: string | null,"calibracion_motivo"?: string | null,"calibracion_ok"?: boolean | null,"calibracion_ruido_a"?: number | null,"creado_en"?: string,"firmware_version"?: string | null,"id_medidor"?: never,"id_usuario": string,"mac_address": unknown,"nombre"?: string | null,"recalibrar_solicitado"?: boolean,"token_hash": string,"ultima_conexion"?: string | null
                   }
                   Update: {
-                    "activo"?: boolean,"creado_en"?: string,"firmware_version"?: string | null,"id_medidor"?: never,"id_usuario"?: string,"mac_address"?: unknown,"nombre"?: string | null,"recalibrar_solicitado"?: boolean,"token_hash"?: string,"ultima_conexion"?: string | null
+                    "activo"?: boolean,"calibracion_en"?: string | null,"calibracion_motivo"?: string | null,"calibracion_ok"?: boolean | null,"calibracion_ruido_a"?: number | null,"creado_en"?: string,"firmware_version"?: string | null,"id_medidor"?: never,"id_usuario"?: string,"mac_address"?: unknown,"nombre"?: string | null,"recalibrar_solicitado"?: boolean,"token_hash"?: string,"ultima_conexion"?: string | null
                   }
                   Relationships: [
                     
@@ -313,7 +313,7 @@ isOneToOne: false
             }[]
                            },
 "ingestar_lotes":
-{ Args: { "p_falla"?: Json,"p_firmware"?: string,"p_lecturas": Json,"p_token_hash": string }; Returns: Json
+{ Args: { "p_calibracion"?: Json,"p_falla"?: Json,"p_firmware"?: string,"p_lecturas": Json,"p_token_hash": string }; Returns: Json
                            },
 "lecturas_serie":
 { Args: { "p_desde": string,"p_hasta": string,"p_id_medidor": number,"p_seg"?: number }; Returns: {

@@ -176,6 +176,20 @@ ok(r2.status === 200 && r2.json?.recalibrar === false, "…solo una vez (el sigu
 const { data: flag } = await A.c.from("medidores_esp32").select("recalibrar_solicitado").eq("id_medidor", id_medidor).single();
 ok(flag?.recalibrar_solicitado === false, "La marca se limpia en la base");
 
+// --- el ESP32 informa el resultado de la calibración (la web lo muestra)
+const cal1 = await post("ingest", { fw: "t", lecturas: lote(0.1, 15, 160), calibracion: { ok: true, ruido_a: 0.1057 } }, token);
+const { data: c1 } = await A.c.from("medidores_esp32").select("calibracion_ok, calibracion_ruido_a, calibracion_motivo, calibracion_en").eq("id_medidor", id_medidor).single();
+ok(cal1.status === 200 && c1?.calibracion_ok === true && Number(c1.calibracion_ruido_a) === 0.1057 && c1.calibracion_en,
+  "Calibración exitosa informada: ok, ruido y hora");
+await new Promise((r) => setTimeout(r, 1100));
+await post("ingest", { fw: "t", lecturas: [], calibracion: { ok: false, motivo: "ruido_alto", ruido_a: 0.9 } }, token);
+const { data: c2 } = await A.c.from("medidores_esp32").select("calibracion_ok, calibracion_motivo, calibracion_en").eq("id_medidor", id_medidor).single();
+ok(c2?.calibracion_ok === false && c2.calibracion_motivo === "ruido_alto" && c2.calibracion_en !== c1.calibracion_en,
+  "Calibración fallida informada con su motivo (y hora nueva)");
+const raro = await post("ingest", { fw: "t", lecturas: [], calibracion: { ok: false, motivo: "<script>" } }, token);
+const { data: c3 } = await A.c.from("medidores_esp32").select("calibracion_motivo").eq("id_medidor", id_medidor).single();
+ok(raro.status === 200 && c3?.calibracion_motivo === "desconocido", "Un motivo no reconocido se guarda como «desconocido»");
+
 // --- desvincular y eliminar
 await A.c.from("medidores_esp32").update({ activo: false }).eq("id_medidor", id_medidor);
 const tras = await post("ingest", { fw: "t", lecturas: lote(0.5) }, token);

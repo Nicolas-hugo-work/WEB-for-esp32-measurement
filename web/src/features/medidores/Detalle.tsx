@@ -11,6 +11,7 @@ import { modoDemo } from "../../lib/env";
 import { useTarifa } from "../ajustes/api";
 import { nombreDeAlerta, useAlertas } from "../alertas/api";
 import { EstadoMedidor } from "./Estado";
+import { ProgresoRecalibracion, type PedidoRecalibracion } from "./ProgresoRecalibracion";
 import { Grafico, type DatosGrafico } from "./Grafico";
 import { EditarMedidor, DesvincularMedidor, EliminarMedidor, RecalibrarMedidor } from "./Gestion";
 import {
@@ -60,6 +61,7 @@ function DetalleMedidor({ m, volver }: { m: Medidor; volver?: React.ReactNode })
   const [dialogo, setDialogo] = useState<null | "editar" | "desvincular" | "eliminar" | "recalibrar">(null);
   // En la defensa el medidor es fijo: no se desvincula ni se elimina desde la web.
   const gestionable = !modoDemo;
+  const [recalibracion, setRecalibracion] = useState<PedidoRecalibracion | null>(null);
 
   const vivo = useLecturasVivo(m.id_medidor);
   const serie = useSerie(m.id_medidor, horas, vista === "horas");
@@ -314,6 +316,9 @@ function DetalleMedidor({ m, volver }: { m: Medidor; volver?: React.ReactNode })
       {/* Gestión */}
       <section className="mt-6 space-y-2">
         <h2 className="font-semibold">Gestionar</h2>
+        {recalibracion && (
+          <ProgresoRecalibracion idMedidor={m.id_medidor} pedido={recalibracion} onCerrar={() => setRecalibracion(null)} />
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Boton variante="secundario" onClick={() => setDialogo("editar")} disabled={!ap}>Editar</Boton>
           <Link to={`/medidor/${m.id_medidor}/alertas`} className={claseBoton("secundario")}>Alertas</Link>
@@ -342,7 +347,12 @@ function DetalleMedidor({ m, volver }: { m: Medidor; volver?: React.ReactNode })
       </section>
 
       <EditarMedidor m={m} abierto={dialogo === "editar"} onCerrar={() => setDialogo(null)} />
-      <RecalibrarMedidor m={m} abierto={dialogo === "recalibrar"} onCerrar={() => setDialogo(null)} />
+      <RecalibrarMedidor
+        m={m}
+        abierto={dialogo === "recalibrar"}
+        onCerrar={() => setDialogo(null)}
+        onEnviado={(calibracionAntes) => setRecalibracion({ solicitadoEn: Date.now(), calibracionAntes })}
+      />
       <DesvincularMedidor m={m} abierto={dialogo === "desvincular"} onCerrar={() => setDialogo(null)} />
       <EliminarMedidor m={m} abierto={dialogo === "eliminar"} onCerrar={() => setDialogo(null)} />
     </>

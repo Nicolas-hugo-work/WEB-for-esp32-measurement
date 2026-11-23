@@ -106,6 +106,15 @@ Muestra muestras[MAX_MUESTRAS];
 uint8_t nMuestras = 0;
 uint32_t seqMuestra = 0;
 Falla falla = {false, "", 0, 0};
+// Resultado de la ultima calibracion, pendiente de informar a la nube (la web muestra el aviso).
+struct ResultadoCalibracion {
+  bool pendiente;
+  bool ok;
+  float ruidoA;  // NAN si no se llego a medir
+  char motivo[12];
+  uint32_t seq;
+};
+ResultadoCalibracion resultadoCalibracion = {false, false, NAN, "", 0};
 char ultimaFallaCodigo[20] = "";
 uint32_t ultimaFallaMs = 0;
 portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
@@ -118,6 +127,7 @@ void mensaje(const char *a, const char *b);
 void mostrar(double corriente, const Lectura &r, const char *estado);
 double mediana(const double *valores, uint8_t n);
 double varianzaSinPicos(double varianza);
+void informarCalibracion(bool ok, double ruidoA, const char *motivo);
 void calibrarRuido();
 void guardarCalibracion();
 bool cargarCalibracion();
@@ -238,6 +248,17 @@ double varianzaSinPicos(double varianza) {
   return mediana(ultimas, cantidad);
 }
 
+void informarCalibracion(bool ok, double ruidoA, const char *motivo) {
+  portENTER_CRITICAL(&mux);
+  resultadoCalibracion.pendiente = true;
+  resultadoCalibracion.ok = ok;
+  resultadoCalibracion.ruidoA = (float)ruidoA;
+  strncpy(resultadoCalibracion.motivo, motivo, sizeof(resultadoCalibracion.motivo) - 1);
+  resultadoCalibracion.motivo[sizeof(resultadoCalibracion.motivo) - 1] = '\0';
+  resultadoCalibracion.seq++;
+  portEXIT_CRITICAL(&mux);
+}
+
 void calibrarRuido() {
   ceroOK = false;
   ceroFallido = false;
@@ -266,6 +287,7 @@ void calibrarRuido() {
     Serial.printf("CERO FALLIDO: %u/%u ventanas validas. Corrijo cableado y envio c SIN corriente.\n",
                   aceptadas, VENTANAS_CERO);
     mensaje("CERO FALLIDO", "Revisa cableado");
+    informarCalibracion(false, NAN, "cableado");
     return;
   }
   // Mediana y MAD: un pico de ruido del WiFi en una ventana no infla el cero.
@@ -279,12 +301,14 @@ void calibrarRuido() {
     Serial.printf("CERO INVALIDO: el ruido equivale a %.3f A (max %.2f A). Apaga el aparato y repite.\n",
                   iEq, RUIDO_MAX_EQUIV_A);
     mensaje("CERO INVALIDO", "Apaga el aparato");
+    informarCalibracion(false, iEq, "ruido_alto");
     return;
   }
   ruidoVarianza = ruido;
   umbralVarianza = 3.0 * sigma;
   ceroOK = true;
   guardarCalibracion();
+  informarCalibracion(true, iEq, "");
   Serial.printf("CERO OK | Ruido=%.3f mV RMS | I_equivalente=%.4f A | Umbral extra=%.4f A\n",
                 sqrt(ruidoVarianza) * 1000.0, iEq, convertirAmperios(sqrt(umbralVarianza)));
   Serial.println("Ya puedes conectar la carga.");
@@ -393,7 +417,7 @@ void tareaRed(void *param) {
     bool urgente;
     uint8_t n;
     portENTER_CRITICAL(&mux);
-    urgente = falla.pendiente;
+    urgente = falla.pendiente || resultadoCalibracion.pendiente;
     n = nMuestras;
     portEXIT_CRITICAL(&mux);
 
@@ -405,16 +429,18 @@ void tareaRed(void *param) {
     Muestra copia[MAX_MUESTRAS];
     uint8_t nc;
     Falla f;
+    ResultadoCalibracion cal;
     portENTER_CRITICAL(&mux);
     nc = nMuestras;
     memcpy(copia, muestras, nc * sizeof(Muestra));
     f = falla;
+    cal = resultadoCalibracion;
     portEXIT_CRITICAL(&mux);
 
     int len = snprintf(cuerpo, sizeof(cuerpo), "{\"fw\":\"%s\",\"lecturas\":[", FIRMWARE_VERSION);
     uint32_t ultimaSeqEnviada = 0;
     for (uint8_t i = 0; i < nc; i++) {
-      if (len > (int)sizeof(cuerpo) - 120) break;  // deja sitio para la falla y el cierre
+      if (len > (int)sizeof(cuerpo) - 200) break;  // deja sitio para falla, calibracion y cierre
       const float dt = (ahora - copia[i].tMs) / 1000.0f;
       len += snprintf(cuerpo + len, sizeof(cuerpo) - len, "%s{\"dt\":%.1f,\"a\":%.4f}",
                       i ? "," : "", dt, copia[i].a);
@@ -424,6 +450,12 @@ void tareaRed(void *param) {
     if (f.pendiente) {
       len += snprintf(cuerpo + len, sizeof(cuerpo) - len,
                       ",\"falla\":{\"codigo\":\"%s\",\"bias_v\":%.3f}", f.codigo, f.bias);
+    }
+    if (cal.pendiente) {
+      len += snprintf(cuerpo + len, sizeof(cuerpo) - len, ",\"calibracion\":{\"ok\":%s", cal.ok ? "true" : "false");
+      if (!isnan(cal.ruidoA)) len += snprintf(cuerpo + len, sizeof(cuerpo) - len, ",\"ruido_a\":%.4f", cal.ruidoA);
+      if (!cal.ok) len += snprintf(cuerpo + len, sizeof(cuerpo) - len, ",\"motivo\":\"%s\"", cal.motivo);
+      len += snprintf(cuerpo + len, sizeof(cuerpo) - len, "}");
     }
     snprintf(cuerpo + len, sizeof(cuerpo) - len, "}");
 
@@ -451,6 +483,7 @@ void tareaRed(void *param) {
         nMuestras -= k;
       }
       if (f.pendiente && falla.seq == f.seq) falla.pendiente = false;
+      if (cal.pendiente && resultadoCalibracion.seq == cal.seq) resultadoCalibracion.pendiente = false;
       portEXIT_CRITICAL(&mux);
     } else if (codigo == 401 || codigo == 403) {
       // La clave es fija (config.h): no se borra nada, se avisa y se reintenta mas tarde.

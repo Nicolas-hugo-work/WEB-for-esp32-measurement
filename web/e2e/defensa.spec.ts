@@ -59,13 +59,30 @@ test("abre directo el dashboard (sin login), muestra lecturas y la alerta en pan
   await expect(page.getByRole("button", { name: "Desvincular" })).toHaveCount(0);
 });
 
-test("Recalibrar cero llega al ESP32 en su próximo envío", async ({ page }) => {
+async function pedirRecalibracion(page: import("@playwright/test").Page) {
   await page.goto(URL_DEMO!);
   await page.getByRole("button", { name: "Recalibrar cero" }).click();
   await page.getByRole("button", { name: "Recalibrar", exact: true }).click();
-  await expect(page.getByText("Recalibración pendiente")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Recalibrando…")).toBeVisible({ timeout: 10_000 });
+  // El "ESP32" recoge el pedido en su próximo envío.
   const r = await funcion("ingest", { fw: "3.0.0", lecturas: lote(0.1, 60) }, token);
   expect(r.json?.recalibrar).toBe(true);
+  await expect(page.getByText("Calibrando…")).toBeVisible({ timeout: 10_000 });
+}
+
+test("Recalibrar cero: el ESP32 lo recibe e informa el éxito; la web lo muestra", async ({ page }) => {
+  await pedirRecalibracion(page);
+  await funcion("ingest", { fw: "3.0.0", lecturas: [], calibracion: { ok: true, ruido_a: 0.1057 } }, token);
+  await expect(page.getByText("Recalibración exitosa")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText("Ruido medido: 0,106 A").first()).toBeVisible();
+  await page.screenshot({ path: "test-results/defensa-03-recalibrar-ok.png" });
+});
+
+test("Recalibrar cero: si falla, la web muestra el motivo", async ({ page }) => {
+  await pedirRecalibracion(page);
+  await funcion("ingest", { fw: "3.0.0", lecturas: [], calibracion: { ok: false, motivo: "ruido_alto", ruido_a: 0.9 } }, token);
+  await expect(page.getByText("Recalibración fallida")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/¿el aparato estaba encendido\?/).first()).toBeVisible();
 });
 
 test("la página Proyecto explica el sistema con datos en vivo", async ({ page }) => {

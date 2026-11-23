@@ -7,7 +7,7 @@ import type { TramoHora } from "../../lib/fechas";
 const INTERVALO_VIVO_MS = 2_000;
 
 const SELECT_MEDIDOR =
-  "id_medidor, nombre, activo, ultima_conexion, firmware_version, creado_en, recalibrar_solicitado, aparato:aparatos_instalados(id_aparato, id_catalogo, id_ubicacion, alias, alerta_activa, umbral_corriente_a, margen_alerta_pct, segundos_sostenido, ubicacion:ubicaciones(nombre), catalogo:catalogo_aparatos(tipo, marca, modelo, potencia_nominal_w, corriente_nominal_a))";
+  "id_medidor, nombre, activo, ultima_conexion, firmware_version, creado_en, recalibrar_solicitado, calibracion_ok, calibracion_en, calibracion_ruido_a, calibracion_motivo, aparato:aparatos_instalados(id_aparato, id_catalogo, id_ubicacion, alias, alerta_activa, umbral_corriente_a, margen_alerta_pct, segundos_sostenido, ubicacion:ubicaciones(nombre), catalogo:catalogo_aparatos(tipo, marca, modelo, potencia_nominal_w, corriente_nominal_a))";
 
 async function cargarMedidores() {
   return sinError(await supabase.from("medidores_esp32").select(SELECT_MEDIDOR).order("creado_en"));
@@ -321,4 +321,21 @@ export function firmwareRecalibra(version: string | null): boolean {
   if (!m) return true; // desconocida: se intenta igual
   const [mayor, menor] = [Number(m[1]), Number(m[2])];
   return mayor > 2 || (mayor === 2 && menor >= 1);
+}
+
+/** Mientras hay un «Recalibrar cero» en curso: el pedido y el último resultado informado por el ESP32. */
+export function useEstadoCalibracion(id: number, activo: boolean) {
+  return useQuery({
+    queryKey: ["calibracion", id],
+    enabled: activo,
+    refetchInterval: activo ? INTERVALO_VIVO_MS : false,
+    queryFn: async () =>
+      sinError(
+        await supabase
+          .from("medidores_esp32")
+          .select("recalibrar_solicitado, calibracion_ok, calibracion_en, calibracion_ruido_a, calibracion_motivo")
+          .eq("id_medidor", id)
+          .single(),
+      ),
+  });
 }
