@@ -21,6 +21,13 @@ export function umbralEfectivo(
 
 export type EstadoConexion = "en_linea" | "sin_conexion" | "nunca" | "desvinculado";
 
+export const ETIQUETA_ESTADO = {
+  en_linea: "En línea",
+  sin_conexion: "Sin conexión",
+  nunca: "Esperando primera conexión",
+  desvinculado: "Desvinculado",
+} satisfies Record<EstadoConexion, string>;
+
 export function estadoConexion(
   ultimaConexion: string | null,
   activo: boolean,

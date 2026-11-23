@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { credencialesDemo } from "./demo";
 
 const esquema = z.object({
   VITE_SUPABASE_URL: z.string().min(1, "Falta VITE_SUPABASE_URL"),
@@ -23,4 +24,8 @@ export const env = {
   supabaseUrl: urlAbsoluta(r.data.VITE_SUPABASE_URL),
   supabaseKey: r.data.VITE_SUPABASE_PUBLISHABLE_KEY,
   vapidPublica: r.data.VITE_VAPID_PUBLIC_KEY,
+  /** Modo «defensa de proyecto»: login automático con esta cuenta (null = web normal). */
+  demo: credencialesDemo(import.meta.env),
 };
+
+export const modoDemo = env.demo !== null;

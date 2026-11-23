@@ -1,5 +1,7 @@
 # Mi Consumo: web del medidor ESP32
 
+**Modo defensa** (login automático y dashboard directo): ver [DEFENSA.md](../DEFENSA.md). Se activa con `VITE_DEMO_EMAIL` y `VITE_DEMO_PASSWORD`.
+
 **Producción:** https://mi-consumo-mu.vercel.app (Vercel, proyecto `mi-consumo`, se despliega solo con cada push a `main`).
 
 PWA mobile-first en español: vincular medidores, ver el consumo en vivo y el histórico, estimar el costo en Bs, configurar alertas y recibir notificaciones push.

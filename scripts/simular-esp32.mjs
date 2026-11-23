@@ -44,10 +44,17 @@ async function vincular(codigo) {
   console.log(`✓ Vinculado como medidor ${r.json.id_medidor} (MAC ${mac}). Token guardado en ${ARCHIVO}`);
 }
 
+/** Clave fija del firmware de la defensa (la escribe `npm run preparar-demo`). */
+function tokenDeConfigH() {
+  const ruta = new URL("../firmware/medidor_v2/config.h", import.meta.url);
+  if (!existsSync(ruta)) return null;
+  return readFileSync(ruta, "utf8").match(/DEVICE_TOKEN\[\]\s*=\s*"([0-9a-f]{64})"/)?.[1] ?? null;
+}
+
 function token() {
-  const t = estado().token;
+  const t = estado().token ?? tokenDeConfigH();
   if (!t) {
-    console.error("✗ Primero vincula: node scripts/simular-esp32.mjs vincular CODIGO");
+    console.error("✗ Primero vincula (node scripts/simular-esp32.mjs vincular CODIGO) o ejecuta npm run preparar-demo");
     process.exit(1);
   }
   return t;

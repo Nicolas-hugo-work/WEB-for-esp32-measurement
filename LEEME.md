@@ -1,5 +1,7 @@
 # Medidor de corriente ESP32: versión 2
 
+> **Para la defensa del proyecto** (sin login, WiFi fija y sin portal) sigue [DEFENSA.md](DEFENSA.md). El firmware actual es la v3.0.0; la versión comercial con portal y vinculación por código quedó en el tag `v2-comercial`.
+
 Contenido:
 
 ```

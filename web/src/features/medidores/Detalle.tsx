@@ -7,6 +7,7 @@ import { costoBs, estadoConexion, fmtA, fmtBs, fmtKwh, fmtVA, kwh, umbralEfectiv
 import { agruparPorDia, fmtDia, fmtFechaHora, haceCuanto, inicioDia } from "../../lib/fechas";
 import { fallaActiva, infoFalla } from "../../lib/fallas";
 import { useAhora } from "../../lib/hooks";
+import { modoDemo } from "../../lib/env";
 import { useTarifa } from "../ajustes/api";
 import { nombreDeAlerta, useAlertas } from "../alertas/api";
 import { EstadoMedidor } from "./Estado";
@@ -26,12 +27,14 @@ type Vista = "vivo" | "horas" | "porHora" | "porDia";
 const RANGOS = [1, 6, 24, 72];
 const seg = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
 
-export default function Detalle() {
-  const id = Number(useParams().id);
+/** Con `idMedidor` es el dashboard de inicio (modo defensa): sin botón de volver. */
+export default function Detalle({ idMedidor }: { idMedidor?: number }) {
+  const parametro = Number(useParams().id);
+  const id = idMedidor ?? parametro;
   const medidor = useMedidor(id);
   const navegar = useNavigate();
 
-  const volver = (
+  const volver = idMedidor ? undefined : (
     <button aria-label="Volver" onClick={() => navegar("/")} className="-ml-2 rounded-xl p-2 hover:bg-slate-200/60 dark:hover:bg-slate-800">
       <IcoAtras className="size-6" />
     </button>
@@ -50,11 +53,13 @@ export default function Detalle() {
   return <DetalleMedidor m={medidor.data} volver={volver} />;
 }
 
-function DetalleMedidor({ m, volver }: { m: Medidor; volver: React.ReactNode }) {
+function DetalleMedidor({ m, volver }: { m: Medidor; volver?: React.ReactNode }) {
   const ahora = useAhora(5_000);
   const [vista, setVista] = useState<Vista>("vivo");
   const [horas, setHoras] = useState(6);
   const [dialogo, setDialogo] = useState<null | "editar" | "desvincular" | "eliminar" | "recalibrar">(null);
+  // En la defensa el medidor es fijo: no se desvincula ni se elimina desde la web.
+  const gestionable = !modoDemo;
 
   const vivo = useLecturasVivo(m.id_medidor);
   const serie = useSerie(m.id_medidor, horas, vista === "horas");
@@ -317,14 +322,16 @@ function DetalleMedidor({ m, volver }: { m: Medidor; volver: React.ReactNode }) 
               Recalibrar cero
             </Boton>
           )}
-          {m.activo && (
+          {gestionable && m.activo && (
             <Boton variante="secundario" onClick={() => setDialogo("desvincular")}>Desvincular</Boton>
           )}
-          <Boton variante="peligro" onClick={() => setDialogo("eliminar")} className={m.activo ? "" : "col-span-2"}>
-            Eliminar
-          </Boton>
+          {gestionable && (
+            <Boton variante="peligro" onClick={() => setDialogo("eliminar")} className={m.activo ? "" : "col-span-2"}>
+              Eliminar
+            </Boton>
+          )}
         </div>
-        {!m.activo && (
+        {gestionable && !m.activo && (
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Para volver a usar este ESP32, ve a <Link to="/agregar" className="underline">Agregar medidor</Link> y vincúlalo con un código nuevo: el historial se conserva.
           </p>

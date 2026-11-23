@@ -1,17 +1,16 @@
-// ESP32 + SCT013 (50A/1V) + OLED  -  v2.0.0
-// Medidor de corriente con vinculacion por codigo (portal WiFi) y envio por lotes.
+// ESP32 + SCT013 (50A/1V) + OLED  -  v3.0.0 "defensa"
+// Medidor de corriente con WiFi fija y clave fija (sin portal ni vinculacion en vivo).
 //
-// Librerias (Gestor de librerias de Arduino IDE):
-//   - Adafruit SSD1306, Adafruit GFX
-//   - WiFiManager de tzapu (v2.0.17)
+// Librerias (Gestor de librerias de Arduino IDE): Adafruit SSD1306, Adafruit GFX.
 //
-// Flujo:
-//   1) Primera vez: el ESP32 crea la red "Medidor-XXXX". Conectate desde el celular,
-//      elige tu WiFi y escribe el codigo que te dio la web.
-//   2) El token secreto queda guardado en la memoria del ESP32 (NVS).
-//   3) Mide cada 1 s y envia un lote cada 15 s a la Edge Function "ingest".
-//   El cero se calibra (con el aparato APAGADO) al vincular y cada vez que la web
-//   lo pide con "Recalibrar cero". Tambien se puede enviar "c" por el Monitor Serie.
+// Preparacion (una sola vez, en la PC del proyecto):
+//   1) Sube este firmware con config.example.h copiado como config.h: la OLED y el
+//      Monitor Serie muestran la MAC del ESP32.
+//   2) npm run preparar-demo  -> vincula esa MAC con la cuenta de la demo y escribe
+//      config.h con las redes WiFi y la clave (DEVICE_TOKEN).
+//   3) Vuelve a subir el firmware. Desde ahi se conecta solo y envia un lote cada 15 s.
+//   El cero se calibra (aparato APAGADO) al cambiar la clave, cuando la web lo pide con
+//   "Recalibrar cero" o enviando "c" por el Monitor Serie.
 
 #include <Arduino.h>
 #include <Wire.h>
@@ -21,20 +20,29 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
-#include <WiFiManager.h>
+#include <WiFiMulti.h>
 #include <Preferences.h>
+
+#if __has_include("config.h")
+#include "config.h"  // WIFI_REDES y DEVICE_TOKEN (no se sube a git)
+#else
+#error "Falta config.h: ejecuta 'npm run preparar-demo' o copia config.example.h como config.h"
+#endif
 
 // ===================== SERVIDOR =====================
 constexpr char SUPABASE_URL[] = "https://wnnevrbowgyepbkggwyr.supabase.co";
-constexpr char RUTA_VINCULAR[] = "/functions/v1/vincular-dispositivo";
 constexpr char RUTA_INGEST[] = "/functions/v1/ingest";
-constexpr char FIRMWARE_VERSION[] = "2.1.0";
+constexpr char FIRMWARE_VERSION[] = "3.0.0";
 
 constexpr uint32_t INTERVALO_LECTURA_MS = 1000;   // una lectura por segundo
 constexpr uint32_t INTERVALO_ENVIO_MS = 15000;    // un lote cada 15 s
 constexpr uint32_t REINTENTO_FALLA_MS = 5000;     // minimo entre envios urgentes
 constexpr uint32_t REPETIR_FALLA_MS = 300000;     // repetir una falla persistente cada 5 min
 constexpr uint8_t MAX_MUESTRAS = 60;              // buffer: 1 minuto sin WiFi
+constexpr uint32_t ESPERA_CLAVE_INVALIDA_MS = 60000;  // reintento si la nube rechaza la clave
+constexpr uint32_t REINTENTO_WIFI_MS = 10000;     // buscar otra red de WIFI_REDES
+constexpr uint32_t ESPERA_CONEXION_WIFI_MS = 5000; // espera por intento de conexion
+constexpr uint32_t ESPERA_WIFI_INICIAL_MS = 30000; // al arrancar, antes de empezar a medir
 // ====================================================
 
 constexpr uint8_t PIN_SENSOR = 34;
@@ -68,7 +76,8 @@ volatile bool solicitarCalibracion = false;  // la escribe tambien la tarea de r
 double ruidoVarianza = 0;
 double umbralVarianza = 0;
 double corrienteFiltrada = 0;
-String tokenDispositivo;
+volatile bool claveRechazada = false;  // la nube respondio 401: DEVICE_TOKEN incorrecto
+WiFiMulti wifiMulti;
 
 struct Lectura {
   double medio;
@@ -108,10 +117,8 @@ bool cargarCalibracion();
 void agregarMuestra(float a);
 void reportarFalla(const char *codigo, double bias);
 void esperarHasta(uint32_t t);
-String nombrePortal();
-bool soloHex64(const String &s);
-bool vincularConCodigo(const char *codigoCrudo);
-void conectarYVincular();
+void conectarWiFi();
+void reintentarWiFiSiToca();
 void tareaRed(void *param);
 void setup();
 void loop();
@@ -286,94 +293,38 @@ void esperarHasta(uint32_t t) {
   while ((int32_t)(millis() - t) < 0) delay(10);
 }
 
-// ----------------------------------------------------- WiFi y vinculacion
-String nombrePortal() {
-  const uint64_t id = ESP.getEfuseMac();
-  char b[24];
-  snprintf(b, sizeof(b), "Medidor-%02X%02X", (uint8_t)(id >> 32), (uint8_t)(id >> 40));
-  return String(b);
-}
-
-bool soloHex64(const String &s) {
-  if (s.length() != 64) return false;
-  for (size_t i = 0; i < 64; i++) {
-    if (!isxdigit((unsigned char)s[i])) return false;
-  }
-  return true;
-}
-
-bool vincularConCodigo(const char *codigoCrudo) {
-  // Deja solo letras/numeros en mayuscula (acepta "ABCD-EFGH").
-  char codigo[17];
-  size_t n = 0;
-  for (const char *p = codigoCrudo; *p && n < sizeof(codigo) - 1; p++) {
-    if (isalnum((unsigned char)*p)) codigo[n++] = (char)toupper((unsigned char)*p);
-  }
-  codigo[n] = '\0';
-  if (n != 8) {
-    Serial.println("VINCULAR: el codigo debe tener 8 caracteres");
-    return false;
-  }
-
-  mensaje("VINCULANDO", "Un momento...");
-  WiFiClientSecure cliente;
-  cliente.setInsecure();  // TODO: validar certificado (CA) antes de venderlo
-  HTTPClient http;
-  http.setTimeout(15000);
-  char url[160];
-  snprintf(url, sizeof(url), "%s%s", SUPABASE_URL, RUTA_VINCULAR);
-  if (!http.begin(cliente, url)) return false;
-  http.addHeader("Content-Type", "application/json");
-
-  char cuerpo[160];
-  snprintf(cuerpo, sizeof(cuerpo), "{\"codigo\":\"%s\",\"mac\":\"%s\",\"firmware\":\"%s\"}",
-           codigo, WiFi.macAddress().c_str(), FIRMWARE_VERSION);
-  const int c = http.POST((uint8_t *)cuerpo, strlen(cuerpo));
-  const String resp = (c > 0) ? http.getString() : String();
-  http.end();
-
-  if (c != 200) {
-    Serial.printf("VINCULAR: HTTP %d %s\n", c, resp.c_str());
-    return false;
-  }
-  const int i = resp.indexOf("\"token\":\"");
-  if (i < 0) return false;
-  const String tok = resp.substring(i + 9, i + 9 + 64);
-  if (!soloHex64(tok)) return false;
-  prefs.putString("token", tok);
-  tokenDispositivo = tok;
-  // Vinculacion nueva = calibracion nueva: el cero guardado puede venir de otra instalacion.
-  prefs.remove("calok");
-  ceroOK = false;
-  Serial.println("VINCULAR: dispositivo vinculado. Se recalibrara el cero (aparato APAGADO).");
-  return true;
-}
-
-void conectarYVincular() {
-  WiFiManager wm;
-  WiFiManagerParameter pCodigo("codigo", "Codigo de la web (8 caracteres)", "", 16,
-                               "autocapitalize=\"characters\" autocomplete=\"off\"");
-  wm.addParameter(&pCodigo);
-  wm.setConnectTimeout(20);
-  wm.setConfigPortalTimeout(600);
-  const String ap = nombrePortal();
-
-  mensaje("WIFI", ap.c_str());
-  Serial.printf("Portal WiFi: red \"%s\" (si no hay WiFi guardado)\n", ap.c_str());
-  bool conectado = wm.autoConnect(ap.c_str());
+// ------------------------------------------------------------------- WiFi
+// Prueba las redes de config.h (por ejemplo, la de casa y el hotspot del celular) durante
+// ESPERA_WIFI_INICIAL_MS. Si ninguna esta, sigue midiendo igual: la tarea de red reintenta.
+void conectarWiFi() {
+  WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
+  const String mac = WiFi.macAddress();
+  Serial.printf("MAC del ESP32: %s  (usala en 'npm run preparar-demo')\n", mac.c_str());
+  for (const RedWifi &red : WIFI_REDES) wifiMulti.addAP(red.ssid, red.clave);
 
-  while (tokenDispositivo.length() == 0) {
-    if (conectado && strlen(pCodigo.getValue()) >= 8) {
-      if (vincularConCodigo(pCodigo.getValue())) break;
-      mensaje("CODIGO INVALIDO", "Intenta de nuevo");
-      delay(1500);
-    }
-    // Sin token: abre el portal para (re)escribir el codigo.
-    mensaje("CONECTATE A", ap.c_str());
-    pCodigo.setValue("", 16);
-    conectado = wm.startConfigPortal(ap.c_str());
+  mensaje("CONECTANDO WIFI...", mac.c_str());
+  const uint32_t inicio = millis();
+  while (wifiMulti.run(ESPERA_CONEXION_WIFI_MS) != WL_CONNECTED && millis() - inicio < ESPERA_WIFI_INICIAL_MS) {
+    Serial.println("WIFI: ninguna red de config.h responde todavia...");
   }
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.printf("WIFI: conectado a \"%s\" | IP %s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
+    mensaje(WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
+  } else {
+    Serial.println("WIFI: sin conexion; mido igual y reintento en segundo plano.");
+    mensaje("SIN WIFI", "Revisa config.h");
+  }
+  delay(1500);
+}
+
+// Llamada desde la tarea de red mientras no hay WiFi: cada REINTENTO_WIFI_MS vuelve a
+// probar las redes de config.h (WiFiMulti elige la disponible).
+void reintentarWiFiSiToca() {
+  static uint32_t ultimoIntento = 0;
+  if (millis() - ultimoIntento < REINTENTO_WIFI_MS) return;
+  ultimoIntento = millis();
+  wifiMulti.run(ESPERA_CONEXION_WIFI_MS);
 }
 
 // ------------------------------------------------------------ envio (nucleo 0)
@@ -392,7 +343,10 @@ void tareaRed(void *param) {
 
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(250));
-    if (WiFi.status() != WL_CONNECTED) continue;
+    if (WiFi.status() != WL_CONNECTED) {
+      reintentarWiFiSiToca();
+      continue;
+    }
 
     const uint32_t ahora = millis();
     bool urgente;
@@ -437,10 +391,11 @@ void tareaRed(void *param) {
       continue;
     }
     http.addHeader("Content-Type", "application/json");
-    http.addHeader("x-device-token", tokenDispositivo);
+    http.addHeader("x-device-token", DEVICE_TOKEN);
     const int codigo = http.POST((uint8_t *)cuerpo, strlen(cuerpo));
 
     if (codigo == 200) {
+      claveRechazada = false;
       // Leer siempre la respuesta (la conexion se reutiliza) y atender pedidos de la web.
       const String resp = http.getString();
       if (resp.indexOf("\"recalibrar\":true") >= 0) {
@@ -457,12 +412,12 @@ void tareaRed(void *param) {
       if (f.pendiente && falla.seq == f.seq) falla.pendiente = false;
       portEXIT_CRITICAL(&mux);
     } else if (codigo == 401 || codigo == 403) {
-      Serial.println("RED: token rechazado (medidor desvinculado). Borro el token y reinicio.");
+      // La clave es fija (config.h): no se borra nada, se avisa y se reintenta mas tarde.
+      Serial.println("RED: la nube rechazo DEVICE_TOKEN. Ejecuta 'npm run preparar-demo' y vuelve a subir el firmware.");
+      claveRechazada = true;
       http.end();
-      prefs.remove("token");
-      mensaje("DESVINCULADO", "Reiniciando...");
-      delay(1500);
-      ESP.restart();
+      vTaskDelay(pdMS_TO_TICKS(ESPERA_CLAVE_INVALIDA_MS));
+      continue;
     } else if (codigo > 0) {
       Serial.printf("RED: error HTTP %d: %s\n", codigo, http.getString().c_str());
     } else {
@@ -475,7 +430,7 @@ void tareaRed(void *param) {
 // ------------------------------------------------------------------- arduino
 void setup() {
   Serial.begin(115200);
-  Serial.printf("ESP32 SCT013 OLED v%s - GPIO34 - vinculacion por codigo\n", FIRMWARE_VERSION);
+  Serial.printf("ESP32 SCT013 OLED v%s - GPIO34 - modo defensa (WiFi y clave fijas)\n", FIRMWARE_VERSION);
   Wire.begin(PIN_SDA, PIN_SCL);
   for (uint8_t direccion = 0x3C; direccion <= 0x3D; direccion++) {
     Wire.beginTransmission(direccion);
@@ -489,8 +444,12 @@ void setup() {
   analogSetPinAttenuation(PIN_SENSOR, ADC_11db);
 
   prefs.begin("medidor", false);
-  tokenDispositivo = prefs.getString("token", "");
-  conectarYVincular();
+  // Clave nueva (se volvio a ejecutar preparar-demo) = instalacion nueva: recalibrar el cero.
+  if (prefs.getString("token", "") != DEVICE_TOKEN) {
+    prefs.putString("token", DEVICE_TOKEN);
+    prefs.remove("calok");
+  }
+  conectarWiFi();
 
   if (!cargarCalibracion()) {
     Serial.println("Dejo SIN corriente el conductor durante el cero inicial.");
@@ -554,7 +513,7 @@ void loop() {
   if (!filtroIniciado || bajoRuido) corrienteFiltrada = corrienteCorregida;
   else corrienteFiltrada += ALPHA * (corrienteCorregida - corrienteFiltrada);
   filtroIniciado = true;
-  const char *estado = bajoRuido ? "BAJO UMBRAL RUIDO" : "MIDIENDO RMS";
+  const char *estado = claveRechazada ? "CLAVE INVALIDA" : bajoRuido ? "BAJO UMBRAL RUIDO" : "MIDIENDO RMS";
   mostrar(corrienteFiltrada, r, estado);
   Serial.printf("I_bruta=%.4f A | I_corregida=%.4f A | I_filtro=%.4f A | S~=%.2f VA | Bias=%.3f V | ruido_cal=%.4f A | %s\n",
                 corrienteBruta, corrienteCorregida, corrienteFiltrada,

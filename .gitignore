@@ -15,3 +15,6 @@ web/dev-dist/
 web/.vite/
 .vercel
 
+
+# Firmware: claves WiFi y del medidor (se genera con npm run preparar-demo)
+firmware/medidor_v2/config.h

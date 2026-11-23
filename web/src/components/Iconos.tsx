@@ -44,6 +44,12 @@ export const IcoCopiar = (p: P) => (
 export const IcoCheck = (p: P) => (
   <svg {...base(p)}><path d="M20 6 9 17l-5-5" /></svg>
 );
+export const IcoLibro = (p: P) => (
+  <svg {...base(p)}><path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6.5A2.5 2.5 0 0 0 4 21.5" /><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /></svg>
+);
+export const IcoAjustes = (p: P) => (
+  <svg {...base(p)}><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" /></svg>
+);
 export const IcoFlecha = (p: P) => (
   <svg {...base(p)}><path d="m9 18 6-6-6-6" /></svg>
 );

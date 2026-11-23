@@ -1,8 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabase";
 import { sinError } from "../../lib/errores";
+import { modoDemo } from "../../lib/env";
 
 const POR_PAGINA = 20;
+/** En la defensa las alertas deben verse enseguida: se consultan más seguido. */
+const INTERVALO_ALERTAS_MS = modoDemo ? 10_000 : 30_000;
 const SELECT_ALERTA =
   "id_alerta, id_medidor, tipo, corriente_a, umbral_a, fecha_hora, leida, medidor:medidores_esp32(nombre, aparato:aparatos_instalados(alias))";
 
@@ -10,7 +13,7 @@ const SELECT_ALERTA =
 export function useContadorNoLeidas() {
   return useQuery({
     queryKey: ["alertas", "contador"],
-    refetchInterval: 30_000,
+    refetchInterval: INTERVALO_ALERTAS_MS,
     queryFn: async () => {
       const r = await supabase.from("alertas").select("id_alerta", { count: "exact", head: true }).eq("leida", false);
       if (r.error) throw r.error;
@@ -23,7 +26,7 @@ export function useAlertas(soloNoLeidas: boolean, idMedidor?: number) {
   return useInfiniteQuery({
     queryKey: ["alertas", "lista", soloNoLeidas, idMedidor ?? "todas"],
     initialPageParam: 0,
-    refetchInterval: 30_000,
+    refetchInterval: INTERVALO_ALERTAS_MS,
     queryFn: async ({ pageParam }) => {
       let q = supabase.from("alertas").select(SELECT_ALERTA).order("fecha_hora", { ascending: false });
       if (soloNoLeidas) q = q.eq("leida", false);

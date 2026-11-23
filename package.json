@@ -7,7 +7,9 @@
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types typescript --local > web/src/lib/database.types.ts",
     "functions": "supabase functions serve --env-file supabase/functions/.env --no-verify-jwt",
-    "simular": "node scripts/simular-esp32.mjs"
+    "simular": "node scripts/simular-esp32.mjs",
+    "preparar-demo": "node scripts/preparar-demo.mjs",
+    "test": "node --test scripts/"
   },
   "devDependencies": {
     "supabase": "^2.20.0"

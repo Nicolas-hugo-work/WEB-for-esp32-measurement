@@ -6,6 +6,7 @@ import { useAviso } from "../../components/avisos";
 import { supabase } from "../../lib/supabase";
 import { mensajeError, sinError } from "../../lib/errores";
 import { fmtBs, TARIFA_POR_DEFECTO } from "../../lib/electrica";
+import { modoDemo } from "../../lib/env";
 import { useUsuario } from "../../auth/contexto";
 import { useEsAdmin } from "../catalogo/api";
 import { activarPush, desactivarPush, describirDispositivo, esIOS, esPWAInstalada, pushSoportado, suscripcionActual } from "../push/push";
@@ -24,32 +25,38 @@ export function useCerrarSesion() {
 }
 
 export function Ajustes() {
-  const usuario = useUsuario();
-  const esAdmin = useEsAdmin().data;
-  const cerrar = useCerrarSesion();
-  const [cambiarClave, setCambiarClave] = useState(false);
-
   return (
     <>
       <Encabezado titulo="Ajustes" />
       <div className="space-y-4">
         <SeccionPush />
         <SeccionTarifa />
-        <Tarjeta className="space-y-3">
-          <h2 className="font-semibold">Cuenta</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            {usuario.email} {esAdmin && <Insignia tono="azul">Administrador</Insignia>}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Boton variante="secundario" onClick={() => setCambiarClave(true)}>Cambiar contraseña</Boton>
-            <Boton variante="secundario" cargando={cerrar.isPending} onClick={() => cerrar.mutate()}>Cerrar sesión</Boton>
-          </div>
-        </Tarjeta>
+        {/* En la defensa la sesión es automática: no hay cuenta que administrar. */}
+        {!modoDemo && <SeccionCuenta />}
+      </div>
+    </>
+  );
+}
+
+function SeccionCuenta() {
+  const usuario = useUsuario();
+  const esAdmin = useEsAdmin().data;
+  const cerrar = useCerrarSesion();
+  const [cambiarClave, setCambiarClave] = useState(false);
+  return (
+    <Tarjeta className="space-y-3">
+      <h2 className="font-semibold">Cuenta</h2>
+      <p className="text-sm text-slate-600 dark:text-slate-300">
+        {usuario.email} {esAdmin && <Insignia tono="azul">Administrador</Insignia>}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Boton variante="secundario" onClick={() => setCambiarClave(true)}>Cambiar contraseña</Boton>
+        <Boton variante="secundario" cargando={cerrar.isPending} onClick={() => cerrar.mutate()}>Cerrar sesión</Boton>
       </div>
       <Dialogo abierto={cambiarClave} onCerrar={() => setCambiarClave(false)} titulo="Cambiar contraseña">
         {cambiarClave && <FormClave onListo={() => setCambiarClave(false)} />}
       </Dialogo>
-    </>
+    </Tarjeta>
   );
 }
 
