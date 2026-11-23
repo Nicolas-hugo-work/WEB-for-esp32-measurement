@@ -17,10 +17,12 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
 #include <math.h>
+#include <algorithm>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <WiFiMulti.h>
+#include <esp_mac.h>
 #include <Preferences.h>
 
 #if __has_include("config.h")
@@ -63,6 +65,9 @@ constexpr double RUIDO_MAX_EQUIV_A = 0.5;
 // ruido calibrado sin contar como carga, y por debajo de CORRIENTE_MINIMA_A se muestra 0.
 constexpr double MARGEN_RUIDO = 0.5;
 constexpr double CORRIENTE_MINIMA_A = 0.05;
+// Picos de ruido de 1-2 lecturas seguidas: se filtran con la mediana de las ultimas 5.
+constexpr uint8_t VENTANA_PICOS = 5;
+static_assert(VENTANA_PICOS <= VENTANAS_CERO, "mediana() usa un buffer de VENTANAS_CERO");
 static_assert(PASADAS > 0, "PASADAS debe ser mayor que cero");
 static_assert(ALPHA > 0 && ALPHA <= 1, "ALPHA debe estar entre 0 y 1");
 
@@ -111,12 +116,15 @@ bool rangoOK(const Lectura &r);
 double convertirAmperios(double voltajeRMS);
 void mensaje(const char *a, const char *b);
 void mostrar(double corriente, const Lectura &r, const char *estado);
+double mediana(const double *valores, uint8_t n);
+double varianzaSinPicos(double varianza);
 void calibrarRuido();
 void guardarCalibracion();
 bool cargarCalibracion();
 void agregarMuestra(float a);
 void reportarFalla(const char *codigo, double bias);
 void esperarHasta(uint32_t t);
+String macDelChip();
 void conectarWiFi();
 void reintentarWiFiSiToca();
 void tareaRed(void *param);
@@ -211,6 +219,25 @@ bool cargarCalibracion() {
   return true;
 }
 
+// Mediana de n valores (n <= VENTANAS_CERO); ordena una copia.
+double mediana(const double *valores, uint8_t n) {
+  double copia[VENTANAS_CERO];
+  memcpy(copia, valores, n * sizeof(double));
+  std::sort(copia, copia + n);
+  return (n % 2) ? copia[n / 2] : (copia[n / 2 - 1] + copia[n / 2]) / 2.0;
+}
+
+// Mediana de las ultimas VENTANA_PICOS ventanas: descarta los picos periodicos de ruido
+// (llegan de a 1 o 2 lecturas seguidas) sin frenar una carga real, que dura mas.
+double varianzaSinPicos(double varianza) {
+  static double ultimas[VENTANA_PICOS];
+  static uint8_t cantidad = 0, siguiente = 0;
+  ultimas[siguiente] = varianza;
+  siguiente = (siguiente + 1) % VENTANA_PICOS;
+  if (cantidad < VENTANA_PICOS) cantidad++;
+  return mediana(ultimas, cantidad);
+}
+
 void calibrarRuido() {
   ceroOK = false;
   ceroFallido = false;
@@ -218,7 +245,7 @@ void calibrarRuido() {
   corrienteFiltrada = NAN;
   mensaje("CALIBRO RUIDO", "SIN corriente");
   Serial.println("Calibro SIN corriente; sensor y divisor siguen conectados.");
-  double promedio = 0, m2 = 0;
+  double varianzas[VENTANAS_CERO];
   uint8_t aceptadas = 0;
   for (uint8_t intento = 1;
        intento <= VENTANAS_CERO * 2 && aceptadas < VENTANAS_CERO;
@@ -231,10 +258,7 @@ void calibrarRuido() {
       delay(10);
       continue;
     }
-    aceptadas++;
-    const double delta = r.varianza - promedio;
-    promedio += delta / aceptadas;
-    m2 += delta * (r.varianza - promedio);
+    varianzas[aceptadas++] = r.varianza;
     delay(10);
   }
   if (aceptadas < VENTANAS_CERO) {
@@ -244,7 +268,12 @@ void calibrarRuido() {
     mensaje("CERO FALLIDO", "Revisa cableado");
     return;
   }
-  const double iEq = convertirAmperios(sqrt(promedio));
+  // Mediana y MAD: un pico de ruido del WiFi en una ventana no infla el cero.
+  const double ruido = mediana(varianzas, aceptadas);
+  double desvios[VENTANAS_CERO];
+  for (uint8_t i = 0; i < aceptadas; i++) desvios[i] = fabs(varianzas[i] - ruido);
+  const double sigma = 1.4826 * mediana(desvios, aceptadas);  // desvio estandar robusto
+  const double iEq = convertirAmperios(sqrt(ruido));
   if (iEq > RUIDO_MAX_EQUIV_A) {
     ceroFallido = true;
     Serial.printf("CERO INVALIDO: el ruido equivale a %.3f A (max %.2f A). Apaga el aparato y repite.\n",
@@ -252,8 +281,8 @@ void calibrarRuido() {
     mensaje("CERO INVALIDO", "Apaga el aparato");
     return;
   }
-  ruidoVarianza = promedio;
-  umbralVarianza = 3.0 * sqrt(m2 / (VENTANAS_CERO - 1));
+  ruidoVarianza = ruido;
+  umbralVarianza = 3.0 * sigma;
   ceroOK = true;
   guardarCalibracion();
   Serial.printf("CERO OK | Ruido=%.3f mV RMS | I_equivalente=%.4f A | Umbral extra=%.4f A\n",
@@ -294,12 +323,24 @@ void esperarHasta(uint32_t t) {
 }
 
 // ------------------------------------------------------------------- WiFi
+// MAC de WiFi leida del eFuse (WiFi.macAddress() da 00:00:... hasta que la radio arranca).
+String macDelChip() {
+  uint8_t m[6];
+  esp_read_mac(m, ESP_MAC_WIFI_STA);
+  char texto[18];
+  snprintf(texto, sizeof(texto), "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
+  return String(texto);
+}
+
 // Prueba las redes de config.h (por ejemplo, la de casa y el hotspot del celular) durante
 // ESPERA_WIFI_INICIAL_MS. Si ninguna esta, sigue midiendo igual: la tarea de red reintenta.
 void conectarWiFi() {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  const String mac = WiFi.macAddress();
+  // Sin ahorro de energia: la radio despertando cada ~100 ms mete picos en la alimentacion
+  // del divisor y el ADC los ve como "corriente". Consume algo mas, pero mide limpio.
+  WiFi.setSleep(false);
+  const String mac = macDelChip();
   Serial.printf("MAC del ESP32: %s  (usala en 'npm run preparar-demo')\n", mac.c_str());
   for (const RedWifi &red : WIFI_REDES) wifiMulti.addAP(red.ssid, red.clave);
 
@@ -500,7 +541,7 @@ void loop() {
 
   ultimaFallaCodigo[0] = '\0';  // sin falla: si reaparece, se vuelve a avisar
   const double corrienteBruta = convertirAmperios(sqrt(r.varianza));
-  double varianzaNeta = r.varianza - ruidoVarianza;
+  double varianzaNeta = varianzaSinPicos(r.varianza) - ruidoVarianza;
   // Se aplica aqui (no al calibrar) para que tambien valga con calibraciones ya guardadas.
   const double umbral = max(umbralVarianza, MARGEN_RUIDO * ruidoVarianza);
   bool bajoRuido = varianzaNeta <= umbral;

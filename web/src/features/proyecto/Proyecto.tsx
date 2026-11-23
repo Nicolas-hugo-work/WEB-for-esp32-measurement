@@ -114,9 +114,13 @@ export default function Proyecto() {
           <h2 id="calibracion" className="mb-3 font-semibold">Calibración y diagnóstico</h2>
           <Tarjeta className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
             <p>
-              <strong>Cero:</strong> con el aparato apagado, el ESP32 mide el ruido propio del circuito (8 ventanas) y lo guarda. Después lo
-              resta en cada lectura; el ruido puede subir hasta un 50 % (por ejemplo, cuando transmite el WiFi) sin contar como carga, y por
+              <strong>Cero:</strong> con el aparato apagado, el ESP32 mide el ruido propio del circuito (mediana de 8 ventanas, para que un
+              pico no lo infle) y lo guarda. Después lo resta en cada lectura; el ruido puede subir hasta un 50 % sin contar como carga, y por
               debajo de 0,05 A se muestra 0. Se recalibra al preparar el medidor (clave nueva) o desde el botón «Recalibrar cero».
+            </p>
+            <p>
+              <strong>Picos de ruido:</strong> la propia electrónica genera picos periódicos de 1 o 2 lecturas. Antes de calcular la
+              corriente se toma la mediana de las últimas 5 ventanas: los picos desaparecen y una carga real (que dura más) pasa intacta.
             </p>
             <p>
               <strong>Fallas:</strong> el ESP32 revisa cada medición y, si algo está mal, deja de medir y envía el código de falla. Se considera
