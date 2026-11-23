@@ -38,7 +38,14 @@ npm run preparar-demo -- --mac A4:CF:12:9B:00:7E --wifi "HotspotDelCelular:clave
    - Desde un celular conectado al mismo hotspot: `http://IP-DE-LA-LAPTOP:4173` (la IP aparece en la consola).
 4. Enciende el ESP32: la OLED muestra la red y la IP. Al rato, la web muestra **En línea**.
 
-Las notificaciones push necesitan HTTPS, así que en este modo no funcionan. Las alertas igual aparecen en pantalla, en rojo, y en la pestaña Alertas.
+### Notificaciones push en la laptop
+Funcionan en **http://localhost:4173**: para el navegador, `localhost` cuenta como sitio seguro. No funcionan al entrar por la IP desde un celular, porque ahí hace falta HTTPS.
+
+1. En la laptop, abre **Ajustes → Activar avisos** y acepta el permiso de Chrome. El registro con Google puede tardar hasta ~30 s.
+2. Revisa que Windows deje mostrar notificaciones de Chrome (*Configuración → Sistema → Notificaciones*) y que el modo «No molestar» esté apagado.
+3. Deja Chrome abierto. Cuando el aparato pase el límite, llega la notificación, y al tocarla se abre el dashboard.
+
+El sistema manda **como máximo una alerta cada 30 min** por medidor. Si ensayas antes de la defensa, deja pasar 30 min desde la última alerta para que la demostración salga en vivo.
 
 ## Guion sugerido (≈ 10 min)
 1. **Proyecto:** el problema, el recorrido de la señal (sensor → divisor → ADC → nube → web) y las fórmulas.

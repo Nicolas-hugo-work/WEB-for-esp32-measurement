@@ -29,7 +29,8 @@ async function registro() {
 }
 
 /** El servicio de push del navegador (FCM, APNs…) a veces no responde: no dejar la UI colgada. */
-function conLimite<T>(p: Promise<T>, ms = 30_000): Promise<T> {
+// Medido en la laptop de la defensa: FCM tardó ~25 s en registrar la suscripción.
+function conLimite<T>(p: Promise<T>, ms = 60_000): Promise<T> {
   return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("push_sin_respuesta")), ms))]);
 }
 
