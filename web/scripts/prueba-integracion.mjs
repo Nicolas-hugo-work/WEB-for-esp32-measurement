@@ -85,6 +85,9 @@ const { data: serieB } = await B.c.rpc("lecturas_serie", {
   p_id_medidor: id_medidor, p_desde: new Date(ahora - 3600e3).toISOString(), p_hasta: new Date(ahora + 60e3).toISOString(), p_seg: 60,
 });
 ok(serieB?.length === 0, "lecturas_serie respeta RLS (B no ve datos de A)");
+// Antes se redondeaba la hora al segundo y dos lecturas cercanas chocaban: se perdía una.
+const cercanas = await post("ingest", { fw: "t", lecturas: [{ dt: 30.5, a: 0.5 }, { dt: 30.4, a: 0.5 }] }, token);
+ok(cercanas.json?.insertadas === 2, "Dos lecturas a 0,1 s no se pisan (hora con milisegundos)");
 
 // --- aislamiento entre usuarios (RLS)
 const { data: medB } = await B.c.from("medidores_esp32").select("id_medidor");
@@ -95,7 +98,7 @@ const updB = await B.c.from("medidores_esp32").update({ nombre: "hackeado" }).eq
 ok(updB.data?.length === 0, "B no puede renombrar el medidor de A");
 const mac2 = await A.c.from("medidores_esp32").update({ mac_address: "00:00:00:00:00:01" }).eq("id_medidor", id_medidor);
 ok(mac2.error?.code === "42501", "A no puede cambiar la MAC (sin GRANT de columna)");
-const insL = await A.c.from("lecturas_energia").insert({ id_medidor, corriente_a: 1 });
+const insL = await A.c.from("lecturas_corriente").insert({ id_medidor, corriente_a: 1 });
 ok(Boolean(insL.error), "El navegador no puede insertar lecturas");
 
 // --- nombre único (P4) y alertas
@@ -129,28 +132,26 @@ const f = await post("ingest", { fw: "t", lecturas: [], falla: { codigo: "CERO_F
 const { data: fallas } = await A.c.from("fallas_hardware").select("codigo").eq("id_medidor", id_medidor);
 ok(f.status === 200 && fallas?.[0]?.codigo === "CERO_FALLIDO", "Falla registrada y visible");
 
-// --- catálogo propio, administrador y tarifa
+// --- catálogo propio, generales y tarifa
 const propio = await A.c.from("catalogo_aparatos").insert({ id_usuario: A.id, tipo: "Hervidor", potencia_nominal_w: 2000 }).select().single();
 ok(!propio.error, "A crea un aparato propio");
 const { data: catB } = await B.c.from("catalogo_aparatos").select("id_catalogo").eq("id_catalogo", propio.data.id_catalogo);
 ok(catB?.length === 0, "B no ve el aparato propio de A");
 const globalNo = await A.c.from("catalogo_aparatos").insert({ id_usuario: null, tipo: "Global", potencia_nominal_w: 10 });
 ok(Boolean(globalNo.error), "Un usuario normal no crea aparatos generales");
-const { data: esAdmin0 } = await A.c.rpc("es_admin");
-ok(esAdmin0 === false, "es_admin() = false para un usuario normal");
-await admin.from("administradores").insert({ id_usuario: A.id });
-const { data: esAdmin1 } = await A.c.rpc("es_admin");
-ok(esAdmin1 === true, "es_admin() = true tras asignarlo");
-const globalSi = await A.c.from("catalogo_aparatos").insert({ id_usuario: null, tipo: "Prueba global", potencia_nominal_w: 10 }).select().single();
-ok(!globalSi.error, "El administrador crea un aparato general");
-const { data: vistoB } = await B.c.from("catalogo_aparatos").select("id_catalogo").eq("id_catalogo", globalSi.data?.id_catalogo);
-ok(vistoB?.length === 1, "B ve el aparato general nuevo");
-const editB = await B.c.from("catalogo_aparatos").update({ tipo: "x" }).eq("id_catalogo", globalSi.data?.id_catalogo).select();
-ok(editB.data?.length === 0, "B no edita aparatos generales");
-await A.c.from("catalogo_aparatos").delete().eq("id_catalogo", globalSi.data?.id_catalogo);
-const enUso = await A.c.from("catalogo_aparatos").delete().eq("id_catalogo", cat.id_catalogo);
+// Sin rol de administrador: los aparatos generales solo se editan desde Supabase.
+const { data: general } = await A.c.from("catalogo_aparatos").select("id_catalogo").is("id_usuario", null).limit(1).single();
+const editA = await A.c.from("catalogo_aparatos").update({ tipo: "x" }).eq("id_catalogo", general.id_catalogo).select();
+ok(editA.data?.length === 0, "Nadie edita aparatos generales desde la web");
+const borrarA = await A.c.from("catalogo_aparatos").delete().eq("id_catalogo", general.id_catalogo).select();
+ok(borrarA.data?.length === 0, "Nadie borra aparatos generales desde la web");
+const { error: sinAdmin } = await A.c.rpc("es_admin");
+ok(Boolean(sinAdmin), "es_admin() ya no existe");
+// Un aparato propio en uso no se puede borrar (llave foránea).
+await A.c.from("aparatos_instalados").update({ id_catalogo: propio.data.id_catalogo }).eq("id_aparato", ap.id_aparato);
+const enUso = await A.c.from("catalogo_aparatos").delete().eq("id_catalogo", propio.data.id_catalogo);
 ok(enUso.error?.code === "23503", "Borrar un aparato en uso → 23503");
-await admin.from("administradores").delete().eq("id_usuario", A.id);
+await A.c.from("aparatos_instalados").update({ id_catalogo: cat.id_catalogo }).eq("id_aparato", ap.id_aparato);
 
 const tarifa = await A.c.from("ajustes_usuario").upsert({ id_usuario: A.id, tarifa_bs_kwh: 0.75 }, { onConflict: "id_usuario" });
 const { data: t } = await A.c.from("ajustes_usuario").select("tarifa_bs_kwh").maybeSingle();
@@ -196,7 +197,7 @@ const tras = await post("ingest", { fw: "t", lecturas: lote(0.5) }, token);
 ok(tras.status === 401, "Desvinculado → ingest 401 (el ESP32 borra su token)");
 const del = await A.c.from("medidores_esp32").delete().eq("id_medidor", id_medidor).select();
 ok(del.data?.length === 1, "A elimina el medidor");
-const { count: quedan } = await admin.from("lecturas_energia").select("*", { count: "exact", head: true }).eq("id_medidor", id_medidor);
+const { count: quedan } = await admin.from("lecturas_corriente").select("*", { count: "exact", head: true }).eq("id_medidor", id_medidor);
 ok(quedan === 0, "Las lecturas se borran en cascada");
 
 // limpieza

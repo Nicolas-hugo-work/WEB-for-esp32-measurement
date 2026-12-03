@@ -8,7 +8,6 @@ import { mensajeError, sinError } from "../../lib/errores";
 import { fmtBs, TARIFA_POR_DEFECTO } from "../../lib/electrica";
 import { modoDemo } from "../../lib/env";
 import { useUsuario } from "../../auth/contexto";
-import { useEsAdmin } from "../catalogo/api";
 import { activarPush, desactivarPush, describirDispositivo, esIOS, esPWAInstalada, pushSoportado, suscripcionActual } from "../push/push";
 import { useGuardarTarifa, useTarifa } from "./api";
 
@@ -40,14 +39,13 @@ export function Ajustes() {
 
 function SeccionCuenta() {
   const usuario = useUsuario();
-  const esAdmin = useEsAdmin().data;
   const cerrar = useCerrarSesion();
   const [cambiarClave, setCambiarClave] = useState(false);
   return (
     <Tarjeta className="space-y-3">
       <h2 className="font-semibold">Cuenta</h2>
       <p className="text-sm text-slate-600 dark:text-slate-300">
-        {usuario.email} {esAdmin && <Insignia tono="azul">Administrador</Insignia>}
+        {usuario.email}
       </p>
       <div className="flex flex-wrap gap-2">
         <Boton variante="secundario" onClick={() => setCambiarClave(true)}>Cambiar contraseña</Boton>

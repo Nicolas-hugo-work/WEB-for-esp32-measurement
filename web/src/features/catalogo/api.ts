@@ -22,13 +22,6 @@ export function useCatalogo() {
   return useQuery({ queryKey: ["catalogo"], queryFn: cargarCatalogo, staleTime: 60_000 });
 }
 
-export function useEsAdmin() {
-  return useQuery({
-    queryKey: ["esAdmin"],
-    staleTime: 5 * 60_000,
-    queryFn: async () => Boolean(sinError(await supabase.rpc("es_admin"))),
-  });
-}
 
 /** Mismos límites que los CHECK de la tabla. */
 export const esquemaAparato = z.object({

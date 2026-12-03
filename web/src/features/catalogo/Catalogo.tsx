@@ -1,18 +1,17 @@
 import { useState } from "react";
-import { Boton, Encabezado, Insignia } from "../../components/ui";
+import { Boton, Encabezado } from "../../components/ui";
 import { Cargando, EstadoError, EstadoVacio } from "../../components/Estados";
 import { Dialogo } from "../../components/Dialogo";
 import { useAviso } from "../../components/avisos";
 import { fmtA } from "../../lib/electrica";
 import { mensajeError } from "../../lib/errores";
-import { describirAparato, useBorrarAparato, useCatalogo, useEsAdmin, useUsoCatalogo, type Aparato } from "./api";
+import { describirAparato, useBorrarAparato, useCatalogo, useUsoCatalogo, type Aparato } from "./api";
 import { FormAparato } from "./FormAparato";
 
 type Edicion = { modo: "nuevo"; global: boolean } | { modo: "editar"; a: Aparato } | { modo: "duplicar"; a: Aparato };
 
 export function Catalogo() {
   const catalogo = useCatalogo();
-  const esAdmin = useEsAdmin().data ?? false;
   const uso = useUsoCatalogo();
   const borrar = useBorrarAparato();
   const avisar = useAviso();
@@ -23,7 +22,7 @@ export function Catalogo() {
   const mios = catalogo.data?.filter((a) => !a.es_global) ?? [];
 
   const fila = (a: Aparato) => {
-    const editable = !a.es_global || esAdmin;
+    const editable = !a.es_global; // los generales solo se editan en Supabase
     const n = uso.data?.get(a.id_catalogo) ?? 0;
     return (
       <li key={a.id_catalogo} className="flex items-center gap-3 px-4 py-3">
@@ -76,15 +75,9 @@ export function Catalogo() {
           <section>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="font-semibold">Generales</h2>
-              {esAdmin && (
-                <div className="flex items-center gap-2">
-                  <Insignia tono="azul">Administrador</Insignia>
-                  <Boton variante="secundario" className="min-h-9 px-3" onClick={() => setEdicion({ modo: "nuevo", global: true })}>+ General</Boton>
-                </div>
-              )}
             </div>
             {lista(generales)}
-            {!esAdmin && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Los aparatos generales los mantiene el administrador.</p>}
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Los aparatos generales se mantienen desde Supabase. Duplica uno para ajustarlo a tu aparato.</p>
           </section>
         </div>
       )}

@@ -23,21 +23,7 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "administradores": {
-                  Row: {
-                    "creado_en": string,"id_usuario": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "creado_en"?: string,"id_usuario": string
-                  }
-                  Update: {
-                    "creado_en"?: string,"id_usuario"?: string
-                  }
-                  Relationships: [
-                    
-                  ]
-                },"ajustes_usuario": {
+            "ajustes_usuario": {
                   Row: {
                     "actualizado_en": string,"id_usuario": string,"tarifa_bs_kwh": number
                   }
@@ -193,7 +179,7 @@ isOneToOne: false
       referencedColumns: ["id_medidor"]
     }
                   ]
-                },"lecturas_energia": {
+                },"lecturas_corriente": {
                   Row: {
                     "corriente_a": number,"fecha_hora": string,"id_medidor": number
                   }
@@ -206,13 +192,13 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "lecturas_energia_id_medidor_fkey"
+      foreignKeyName: "lecturas_corriente_id_medidor_fkey"
       columns: ["id_medidor"]
 isOneToOne: false
       referencedRelation: "medidores_esp32"
       referencedColumns: ["id_medidor"]
     },{
-      foreignKeyName: "lecturas_energia_id_medidor_fkey"
+      foreignKeyName: "lecturas_corriente_id_medidor_fkey"
       columns: ["id_medidor"]
 isOneToOne: false
       referencedRelation: "ultima_lectura"
@@ -301,10 +287,7 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "es_admin":
-{ Args: Record<PropertyKey, never>; Returns: boolean
-                           },
-"evaluar_sobreconsumo":
+            "evaluar_sobreconsumo":
 { Args: { "p_enfriamiento"?: string,"p_id_medidor": number }; Returns: Json
                            },
 "generar_codigo_vinculacion":

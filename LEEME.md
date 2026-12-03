@@ -53,8 +53,8 @@ La migración `20261116010000_web_v1.sql` **no borra nada** y agrega:
 - `lecturas_serie()`: serie agregada para los gráficos de varias horas (PostgREST corta en 1000 filas).
 - `ultima_lectura` más eficiente (LATERAL ... LIMIT 1 por medidor). Tiene las mismas columnas.
 - `evaluar_sobreconsumo()` devuelve `id_medidor`; el push abre `/medidor/{id}` (cambio en `_shared/notificar.ts`).
-- `administradores` + `es_admin()`: el administrador edita el catálogo general. Se asigna así:
-  `insert into public.administradores (id_usuario) select id from auth.users where email = 'tu@correo';`
+- ~~`administradores` + `es_admin()`~~: quitados el 2026-12-03 (`20261203010000_sin_administradores.sql`). El catálogo general se edita desde Supabase (Table Editor o SQL Editor).
+- `lecturas_energia` se llama ahora **`lecturas_corriente`** (`20261203000000_lecturas_corriente.sql`): guarda la corriente RMS de cada segundo, no energía.
 - `ajustes_usuario`: tarifa en Bs/kWh por usuario (para estimar el costo).
 
 ## Lo que debe hacer la web (supabase-js)
@@ -63,7 +63,7 @@ La migración `20261116010000_web_v1.sql` **no borra nada** y agrega:
 - Código: `supabase.rpc('generar_codigo_vinculacion', { p_id_catalogo, p_id_ubicacion, p_alias })`.
   Devuelve `[{ codigo_generado, vence_en }]`. Muéstralo como `XXXX-XXXX`.
 - Saber que ya se vinculó: mira `codigos_vinculacion` (`usado_en` y `id_medidor` se llenan).
-- Datos: `ultima_lectura` (en vivo), `lecturas_energia` (días recientes), `lecturas_hora` (histórico), `fallas_hardware`, `alertas`.
+- Datos: `ultima_lectura` (en vivo), `lecturas_corriente` (corriente de cada segundo, 3 días), `lecturas_hora` (histórico), `fallas_hardware`, `alertas`.
 - Aparatos propios: `insert` en `catalogo_aparatos` con `id_usuario = auth.uid()`.
 - Push: registra un service worker, pide permiso, llama a `pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })`
   y guarda `endpoint`, `p256dh` y `auth` en `push_suscripciones`. El payload llega como `{ title, body, tag, url }`.

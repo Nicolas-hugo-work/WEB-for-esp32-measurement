@@ -70,8 +70,7 @@ npx supabase secrets set --env-file supabase/functions/.env   # VAPID_PRIVATE_KE
 En el panel de Supabase:
 - **Authentication → URL Configuration:** *Site URL* = `https://TU-APP.vercel.app`. En *Redirect URLs* agrega `https://TU-APP.vercel.app/**`.
 - **Authentication → Sign In / Providers → Email:** sin un SMTP propio, Supabase **solo envía correos a los miembros de tu organización**. Con registro abierto, desactiva *Confirm email* hasta configurar un SMTP con dominio. Si no, los demás usuarios no podrán confirmar su cuenta ni recuperar la contraseña.
-- **Administrador del catálogo** (después de registrarte en la web), en el SQL Editor:
-  `insert into public.administradores (id_usuario) select id from auth.users where email = 'tu@correo';`
+- **Catálogo general:** no hay rol de administrador en la web; los aparatos generales (`id_usuario` nulo) se agregan o editan desde el Table Editor de Supabase.
 
 ### 2. Vercel
 
@@ -89,7 +88,7 @@ El build de Vercel corre `npm run build:vercel`: typecheck, build y revisión de
 | `npm run build` | typecheck + build de producción (`dist/`) |
 | `npm run check:secrets` | falla si el bundle contiene una clave secreta (`service_role`, `sb_secret_…`, JWK privado, Resend) |
 | `npm test` | pruebas unitarias (Vitest) |
-| `npm run test:integracion` | 42 comprobaciones contra Supabase local: vinculación, ingesta, alertas, RLS entre 2 usuarios, permisos por columna, administrador, tarifa |
+| `npm run test:integracion` | 51 comprobaciones contra Supabase local: vinculación, ingesta, alertas, RLS entre 2 usuarios, permisos por columna, administrador, tarifa |
 | `npm run test:e2e` | Playwright con Chrome: vinculación completa, código vencido, push (activación + entrega por CDP + borrado al cerrar sesión) |
 | `npm run lint` | ESLint (prohíbe `dangerouslySetInnerHTML`) |
 
@@ -104,7 +103,7 @@ src/
     medidores/  panel, detalle, gráficos, editar / desvincular / eliminar
     vinculacion/ asistente (código XXXX-XXXX, cuenta regresiva, polling, retomar)
     alertas/    centro de alertas, configuración por aparato
-    catalogo/   catálogo general y propio (el administrador edita el general)
+    catalogo/   catálogo general (se edita en Supabase) y propio
     ubicaciones/
     ajustes/    push, tarifa, cuenta
     push/       suscripción Web Push y formato del payload

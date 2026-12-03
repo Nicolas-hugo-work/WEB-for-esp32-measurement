@@ -109,7 +109,7 @@ export function useLecturasVivo(id: number) {
       const corte = Date.now() - VENTANA_VIVO_MS;
       const ultima = previas.at(-1)?.fecha_hora;
       let q = supabase
-        .from("lecturas_energia")
+        .from("lecturas_corriente")
         .select("fecha_hora, corriente_a")
         .eq("id_medidor", id)
         .order("fecha_hora", { ascending: true })

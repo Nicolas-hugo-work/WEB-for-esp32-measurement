@@ -80,7 +80,7 @@ async function main() {
       await esperar(5000); // el último lote del ESP32 llega unos segundos después
       const hasta = new Date(desde.getTime() + segundos * 1000);
       const lecturas = await leer(
-        `/rest/v1/lecturas_energia?select=corriente_a&id_medidor=eq.${medidor.id_medidor}` +
+        `/rest/v1/lecturas_corriente?select=corriente_a&id_medidor=eq.${medidor.id_medidor}` +
           `&fecha_hora=gte.${desde.toISOString()}&fecha_hora=lt.${hasta.toISOString()}&limit=1000`,
       );
       const fila = resumir(etapa.nombre, lecturas.map((l) => Number(l.corriente_a)));
