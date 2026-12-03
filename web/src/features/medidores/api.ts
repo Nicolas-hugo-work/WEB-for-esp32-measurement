@@ -303,15 +303,28 @@ export function useEliminarMedidor() {
   });
 }
 
-/** Pide al ESP32 que vuelva a medir el cero (lo recibe en la respuesta de su próximo envío). */
+/**
+ * Pide al ESP32 que vuelva a medir el cero (lo recibe en la respuesta de su próximo envío).
+ * Devuelve el calibracion_en recién leído de la base (no el de la lista, que se refresca cada
+ * 15 s) y descarta el estado de calibración guardado: así un reintento rápido no muestra
+ * el resultado anterior como si fuera el nuevo.
+ */
 export function useRecalibrar() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (id: number) =>
-      exigirFila(
-        await supabase.from("medidores_esp32").update({ recalibrar_solicitado: true }).eq("id_medidor", id).select("id_medidor"),
-      ),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["medidores"] }),
+    mutationFn: async (id: number) => {
+      const r = await supabase
+        .from("medidores_esp32")
+        .update({ recalibrar_solicitado: true })
+        .eq("id_medidor", id)
+        .select("id_medidor, calibracion_en");
+      exigirFila(r);
+      return r.data![0].calibracion_en;
+    },
+    onSuccess: (_calibracionAntes, id) => {
+      qc.removeQueries({ queryKey: ["calibracion", id] });
+      qc.invalidateQueries({ queryKey: ["medidores"] });
+    },
   });
 }
 

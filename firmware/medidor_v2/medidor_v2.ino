@@ -1,4 +1,4 @@
-// ESP32 + SCT013 (50A/1V) + OLED  -  v3.1.0 "defensa"
+// ESP32 + SCT013 (50A/1V) + OLED  -  v3.1.1 "defensa"
 // Medidor de corriente con WiFi fija y clave fija (sin portal ni vinculacion en vivo).
 //
 // Librerias (Gestor de librerias de Arduino IDE): Adafruit SSD1306, Adafruit GFX.
@@ -34,7 +34,7 @@
 // ===================== SERVIDOR =====================
 constexpr char SUPABASE_URL[] = "https://wnnevrbowgyepbkggwyr.supabase.co";
 constexpr char RUTA_INGEST[] = "/functions/v1/ingest";
-constexpr char FIRMWARE_VERSION[] = "3.1.0";
+constexpr char FIRMWARE_VERSION[] = "3.1.1";
 
 constexpr uint32_t INTERVALO_LECTURA_MS = 1000;   // una lectura por segundo
 constexpr uint32_t INTERVALO_ENVIO_MS = 3000;     // un lote cada 3 s: la web en vivo se ve casi al instante
@@ -292,8 +292,11 @@ void calibrarRuido() {
     varianzas[aceptadas++] = r.varianza;
     delay(10);
   }
+  // En todo rechazo se conserva el cero anterior (si habia uno bueno se sigue midiendo con el):
+  // ruidoVarianza y umbralVarianza solo se pisan cuando la calibracion nueva es valida.
   if (aceptadas < VENTANAS_CERO) {
-    ceroFallido = true;
+    ceroOK = ceroAnteriorOK;
+    ceroFallido = !ceroAnteriorOK;
     Serial.printf("CERO FALLIDO: %u/%u ventanas validas. Corrijo cableado y envio c SIN corriente.\n",
                   aceptadas, VENTANAS_CERO);
     mensaje("CERO FALLIDO", "Revisa cableado");
@@ -307,7 +310,8 @@ void calibrarRuido() {
   const double sigma = 1.4826 * mediana(desvios, aceptadas);  // desvio estandar robusto
   const double iEq = convertirAmperios(sqrt(ruido));
   if (iEq > RUIDO_MAX_EQUIV_A) {
-    ceroFallido = true;
+    ceroOK = ceroAnteriorOK;
+    ceroFallido = !ceroAnteriorOK;
     Serial.printf("CERO INVALIDO: el ruido equivale a %.3f A (max %.2f A). Apaga el aparato y repite.\n",
                   iEq, RUIDO_MAX_EQUIV_A);
     mensaje("CERO INVALIDO", "Apaga el aparato");
@@ -608,7 +612,9 @@ void loop() {
     corrienteCorregida = 0;
     bajoRuido = true;
   }
-  if (!filtroIniciado || bajoRuido) corrienteFiltrada = corrienteCorregida;
+  // Al encender una carga (el filtro venia de 0) se arranca con el valor medido: promediar
+  // contra 0 la mostraba a la mitad en el primer segundo y perdia energia en cada encendido.
+  if (!filtroIniciado || bajoRuido || corrienteFiltrada == 0) corrienteFiltrada = corrienteCorregida;
   else corrienteFiltrada += ALPHA * (corrienteCorregida - corrienteFiltrada);
   filtroIniciado = true;
   const char *estado = claveRechazada ? "CLAVE INVALIDA" : bajoRuido ? "BAJO UMBRAL RUIDO" : "MIDIENDO RMS";

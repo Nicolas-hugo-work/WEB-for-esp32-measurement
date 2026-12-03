@@ -199,8 +199,8 @@ export function RecalibrarMedidor({ m, abierto, onCerrar, onEnviado }: Props & {
           cargando={recalibrar.isPending}
           onClick={() =>
             recalibrar.mutate(m.id_medidor, {
-              onSuccess: () => {
-                onEnviado(m.calibracion_en);
+              onSuccess: (calibracionAntes) => {
+                onEnviado(calibracionAntes);
                 onCerrar();
               },
             })
