@@ -1,4 +1,4 @@
-// ESP32 + SCT013 (50A/1V) + OLED  -  v3.1.1 "defensa"
+// ESP32 + SCT013 (50A/1V) + OLED  -  v3.1.2 "defensa"
 // Medidor de corriente con WiFi fija y clave fija (sin portal ni vinculacion en vivo).
 //
 // Librerias (Gestor de librerias de Arduino IDE): Adafruit SSD1306, Adafruit GFX.
@@ -34,7 +34,7 @@
 // ===================== SERVIDOR =====================
 constexpr char SUPABASE_URL[] = "https://wnnevrbowgyepbkggwyr.supabase.co";
 constexpr char RUTA_INGEST[] = "/functions/v1/ingest";
-constexpr char FIRMWARE_VERSION[] = "3.1.1";
+constexpr char FIRMWARE_VERSION[] = "3.1.2";
 
 constexpr uint32_t INTERVALO_LECTURA_MS = 1000;   // una lectura por segundo
 constexpr uint32_t INTERVALO_ENVIO_MS = 3000;     // un lote cada 3 s: la web en vivo se ve casi al instante
@@ -54,6 +54,8 @@ constexpr uint8_t PASADAS = 7;  // vueltas del cable por la pinza: rango ~7 A, m
 constexpr double CALIBRACION = 1.0;
 constexpr double VOLTAJE_RED = 220.0;
 constexpr double ALPHA = 0.5;  // filtro suave; los picos ya los quita la mediana
+constexpr double SALTO_MIN_A = 0.2;  // cambio mayor a esto (y a SALTO_REL) = carga nueva: sin filtro
+constexpr double SALTO_REL = 0.3;    // fraccion del valor nuevo
 constexpr uint16_t MUESTRAS = 1000;
 constexpr uint32_t PERIODO_US = 500;
 constexpr uint8_t VENTANAS_CERO = 8;
@@ -612,9 +614,13 @@ void loop() {
     corrienteCorregida = 0;
     bajoRuido = true;
   }
-  // Al encender una carga (el filtro venia de 0) se arranca con el valor medido: promediar
-  // contra 0 la mostraba a la mitad en el primer segundo y perdia energia en cada encendido.
-  if (!filtroIniciado || bajoRuido || corrienteFiltrada == 0) corrienteFiltrada = corrienteCorregida;
+  // Ante un salto grande (encender o cambiar de carga) se toma el valor medido: promediar
+  // contra el valor viejo lo mostraba a medias 2-3 s y perdia energia en cada encendido.
+  // La mediana pasa por un valor chico intermedio al encender, por eso no basta con "venia de 0".
+  // El EMA queda solo para suavizar variaciones chicas de una misma carga.
+  const bool salto = corrienteFiltrada == 0 ||
+                     fabs(corrienteCorregida - corrienteFiltrada) > max(SALTO_MIN_A, SALTO_REL * corrienteCorregida);
+  if (!filtroIniciado || bajoRuido || salto) corrienteFiltrada = corrienteCorregida;
   else corrienteFiltrada += ALPHA * (corrienteCorregida - corrienteFiltrada);
   filtroIniciado = true;
   const char *estado = claveRechazada ? "CLAVE INVALIDA" : bajoRuido ? "BAJO UMBRAL RUIDO" : "MIDIENDO RMS";

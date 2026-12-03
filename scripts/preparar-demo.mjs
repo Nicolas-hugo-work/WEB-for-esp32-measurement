@@ -14,7 +14,7 @@ import { generarConfigH, leerNumeroPositivo, leerRedWifi, leerVariablesEnv, macV
 
 const RAIZ = new URL("..", import.meta.url);
 const CONFIG_H = new URL("firmware/medidor_v2/config.h", RAIZ);
-const VERSION_FIRMWARE = "3.1.1"; // la del firmware de la defensa (FIRMWARE_VERSION en el .ino)
+const VERSION_FIRMWARE = "3.1.2"; // la del firmware de la defensa (FIRMWARE_VERSION en el .ino)
 
 /** Variables de un archivo .env del proyecto web ({} si no existe). */
 function variablesWeb(archivo) {
