@@ -196,7 +196,7 @@ function FormTarifa({ inicial }: { inicial: number }) {
       <Campo
         etiqueta="Precio por kWh (Bs)"
         htmlFor="tarifa"
-        ayuda={`Búscalo en tu factura (Bs/kWh). Si no lo cambias se usa ${fmtBs(TARIFA_POR_DEFECTO)}, un valor orientativo.`}
+        ayuda={`Tarifa plana orientativa: la factura real es escalonada y suma cargos fijos. Si no la cambias se usa ${fmtBs(TARIFA_POR_DEFECTO)}.`}
       >
         <div className="flex gap-2">
           <Entrada id="tarifa" inputMode="decimal" className="w-32" value={valor} onChange={(e) => setValor(e.target.value)} />

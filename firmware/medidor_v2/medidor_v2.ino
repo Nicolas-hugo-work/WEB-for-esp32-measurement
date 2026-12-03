@@ -1,4 +1,4 @@
-// ESP32 + SCT013 (50A/1V) + OLED  -  v3.0.0 "defensa"
+// ESP32 + SCT013 (50A/1V) + OLED  -  v3.1.0 "defensa"
 // Medidor de corriente con WiFi fija y clave fija (sin portal ni vinculacion en vivo).
 //
 // Librerias (Gestor de librerias de Arduino IDE): Adafruit SSD1306, Adafruit GFX.
@@ -34,7 +34,7 @@
 // ===================== SERVIDOR =====================
 constexpr char SUPABASE_URL[] = "https://wnnevrbowgyepbkggwyr.supabase.co";
 constexpr char RUTA_INGEST[] = "/functions/v1/ingest";
-constexpr char FIRMWARE_VERSION[] = "3.0.0";
+constexpr char FIRMWARE_VERSION[] = "3.1.0";
 
 constexpr uint32_t INTERVALO_LECTURA_MS = 1000;   // una lectura por segundo
 constexpr uint32_t INTERVALO_ENVIO_MS = 3000;     // un lote cada 3 s: la web en vivo se ve casi al instante
@@ -50,7 +50,7 @@ constexpr uint32_t ESPERA_WIFI_INICIAL_MS = 30000; // al arrancar, antes de empe
 constexpr uint8_t PIN_SENSOR = 34;
 constexpr uint8_t PIN_SDA = 21;
 constexpr uint8_t PIN_SCL = 22;
-constexpr uint8_t PASADAS = 5;
+constexpr uint8_t PASADAS = 7;  // vueltas del cable por la pinza: rango ~7 A, menos ruido en A
 constexpr double CALIBRACION = 1.0;
 constexpr double VOLTAJE_RED = 220.0;
 constexpr double ALPHA = 0.5;  // filtro suave; los picos ya los quita la mediana
@@ -60,6 +60,11 @@ constexpr uint8_t VENTANAS_CERO = 8;
 // Si el "ruido" medido al calibrar equivale a mas de esto, es que el aparato
 // estaba encendido: se rechaza la calibracion. Ajustalo con tu hardware.
 constexpr double RUIDO_MAX_EQUIV_A = 0.5;
+// Proteccion: si el ruido de una calibracion nueva supera FACTOR_RUIDO_REF veces el del ultimo
+// cero bueno, casi seguro habia una carga conectada; se rechaza y se conserva el cero anterior.
+// Con 'C' (mayuscula) por Serie se fuerza y se toma ese ruido como nueva referencia.
+constexpr double FACTOR_RUIDO_REF = 1.5;
+constexpr double RUIDO_REF_MIN_A = 0.05;
 // El ruido del ADC sube cuando el WiFi transmite (cada envio HTTPS). Para que eso no
 // aparezca como "corriente fantasma": la varianza puede crecer hasta un 50 % sobre el
 // ruido calibrado sin contar como carga, y por debajo de CORRIENTE_MINIMA_A se muestra 0.
@@ -78,6 +83,7 @@ bool ceroOK = false;
 bool ceroFallido = false;
 bool filtroIniciado = false;
 volatile bool solicitarCalibracion = false;  // la escribe tambien la tarea de red (nucleo 0)
+bool forzarCalibracion = false;              // 'C' por Serie: sin comparar con la referencia
 double ruidoVarianza = 0;
 double umbralVarianza = 0;
 double corrienteFiltrada = 0;
@@ -193,7 +199,7 @@ void mostrar(double corriente, const Lectura &r, const char *estado) {
   pantalla.setTextColor(SSD1306_WHITE);
   pantalla.setTextSize(1);
   pantalla.setCursor(0, 0);
-  pantalla.print("SCT013 50A/1V");
+  pantalla.printf("SCT013 x%u vueltas", PASADAS);
   pantalla.setTextSize(2);
   pantalla.setCursor(0, 14);
   pantalla.print(corriente, 3);
@@ -217,6 +223,7 @@ void guardarCalibracion() {
   prefs.putDouble("ruido", ruidoVarianza);
   prefs.putDouble("umbral", umbralVarianza);
   prefs.putBool("calok", true);
+  prefs.putDouble("ruidoref", ruidoVarianza);  // referencia para detectar cargas al recalibrar
 }
 
 bool cargarCalibracion() {
@@ -260,6 +267,9 @@ void informarCalibracion(bool ok, double ruidoA, const char *motivo) {
 }
 
 void calibrarRuido() {
+  const bool forzada = forzarCalibracion;
+  forzarCalibracion = false;
+  const bool ceroAnteriorOK = ceroOK;
   ceroOK = false;
   ceroFallido = false;
   filtroIniciado = false;
@@ -301,6 +311,18 @@ void calibrarRuido() {
     Serial.printf("CERO INVALIDO: el ruido equivale a %.3f A (max %.2f A). Apaga el aparato y repite.\n",
                   iEq, RUIDO_MAX_EQUIV_A);
     mensaje("CERO INVALIDO", "Apaga el aparato");
+    informarCalibracion(false, iEq, "ruido_alto");
+    return;
+  }
+  const double ref = prefs.getDouble("ruidoref", 0);
+  const double iRef = convertirAmperios(sqrt(ref));
+  if (!forzada && ref > 0 && iEq > RUIDO_REF_MIN_A && iEq > FACTOR_RUIDO_REF * iRef) {
+    // Habia una carga: no se pisa el cero bueno; si existia, se sigue midiendo con el.
+    ceroOK = ceroAnteriorOK;
+    ceroFallido = !ceroAnteriorOK;
+    Serial.printf("CERO RECHAZADO: ruido %.3f A > %.1f x referencia %.3f A. Desenchufa la carga y repite "
+                  "(o envia C mayuscula para forzar).\n", iEq, FACTOR_RUIDO_REF, iRef);
+    mensaje("CERO RECHAZADO", "Hay carga conectada?");
     informarCalibracion(false, iEq, "ruido_alto");
     return;
   }
@@ -522,6 +544,7 @@ void setup() {
   if (prefs.getString("token", "") != DEVICE_TOKEN) {
     prefs.putString("token", DEVICE_TOKEN);
     prefs.remove("calok");
+    prefs.remove("ruidoref");
   }
   conectarWiFi();
 
@@ -539,6 +562,7 @@ void loop() {
   while (Serial.available()) {
     const char c = Serial.read();
     if (c == 'c' || c == 'C') solicitarCalibracion = true;
+    if (c == 'C') forzarCalibracion = true;
   }
   if (solicitarCalibracion) {
     solicitarCalibracion = false;

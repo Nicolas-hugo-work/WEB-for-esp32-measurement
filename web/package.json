@@ -15,7 +15,8 @@
     "test:e2e": "playwright test",
     "test:integracion": "node scripts/prueba-integracion.mjs",
     "build:vercel": "npm run build && npm run check:secrets",
-    "defensa": "vite build --mode defensa --outDir dist-defensa && vite preview --outDir dist-defensa --port 4173 --host"
+    "defensa": "vite build --mode defensa --outDir dist-defensa && vite preview --outDir dist-defensa --port 4173",
+    "defensa:red": "vite build --mode defensa --outDir dist-defensa && vite preview --outDir dist-defensa --port 4173 --host"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",

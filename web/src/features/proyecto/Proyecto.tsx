@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Encabezado, Tarjeta } from "../../components/ui";
 import { FALLAS, MINUTOS_FALLA_ACTIVA } from "../../lib/fallas";
-import { estadoConexion, ETIQUETA_ESTADO, fmtA, SEGUNDOS_EN_LINEA, umbralEfectivo, VOLTAJE_RED } from "../../lib/electrica";
+import { estadoConexion, ETIQUETA_ESTADO, fmtA, fmtNum, fmtVA, FP_ESTIMADO, SEGUNDOS_EN_LINEA, umbralEfectivo, VOLTAJE_RED } from "../../lib/electrica";
+import { ENSAYO } from "./ensayo";
 import { medidorDeLaDemo } from "../../lib/demo";
 import { haceCuanto } from "../../lib/fechas";
 import { useAhora } from "../../lib/hooks";
@@ -21,22 +22,27 @@ const FORMULAS: { nombre: string; formula: string; explicacion: ReactNode }[] = 
   {
     nombre: "Corriente eficaz",
     formula: "I_rms = √(σ²_medida − σ²_ruido) × 50 / N",
-    explicacion: "σ² es la varianza de las 1000 muestras en voltios. 50 A/V es la relación del sensor y N las vueltas del cable en la pinza (en el firmware, N = 5).",
+    explicacion: "σ² es la varianza de las 1000 muestras en voltios. 50 A/V es la relación del sensor y N las vueltas del cable en la pinza (en el firmware, N = 7: rango de unos 7 A).",
   },
   {
     nombre: "Potencia aparente",
     formula: `S = I_rms × ${VOLTAJE_RED} V   [VA]`,
-    explicacion: "Se estima con la tensión nominal de Bolivia. Es potencia aparente: no se mide el factor de potencia.",
+    explicacion: "Es lo que se deduce de la medición, con la tensión nominal de Bolivia (no se mide el voltaje).",
+  },
+  {
+    nombre: "Potencia real estimada",
+    formula: `P = S × FP = S × ${fmtNum(FP_ESTIMADO)}   [W]`,
+    explicacion: `El factor de potencia no se mide: se supone ${fmtNum(FP_ESTIMADO)}, típico de un cargador con corrección (PFC). Una plancha es resistiva (FP 1).`,
   },
   {
     nombre: "Energía",
-    formula: `E = Σ I_rms · ${VOLTAJE_RED} V · 1 s / 3,6·10⁶   [kWh]`,
+    formula: `E = Σ I_rms · ${VOLTAJE_RED} V · ${fmtNum(FP_ESTIMADO)} · 1 s / 3,6·10⁶   [kWh]`,
     explicacion: "Cada lectura vale un segundo. Se suma por hora en la base de datos y por día en la web.",
   },
   {
     nombre: "Costo estimado",
     formula: "Costo = E × tarifa   [Bs]",
-    explicacion: "La tarifa en Bs/kWh se configura en Ajustes, copiándola de la factura.",
+    explicacion: "Tarifa plana orientativa en Bs/kWh (Ajustes). La factura real es escalonada y suma cargos fijos.",
   },
   {
     nombre: "Alerta de sobreconsumo",
@@ -119,6 +125,10 @@ export default function Proyecto() {
               debajo de 0,05 A se muestra 0. Se recalibra al preparar el medidor (clave nueva) o desde el botón «Recalibrar cero».
             </p>
             <p>
+              <strong>Protección:</strong> si al recalibrar el ruido sale más de 1,5 veces el del último cero bueno, casi seguro había un
+              aparato encendido. El ESP32 rechaza esa calibración, conserva la anterior y la web muestra «Recalibración fallida».
+            </p>
+            <p>
               <strong>Picos de ruido:</strong> la propia electrónica genera picos periódicos de 1 o 2 lecturas. Antes de calcular la
               corriente se toma la mediana de las últimas 5 ventanas: los picos desaparecen y una carga real (que dura más) pasa intacta.
             </p>
@@ -146,6 +156,23 @@ export default function Proyecto() {
               </tbody>
             </table>
           </div>
+        </section>
+
+        <Ensayo />
+
+        <section aria-labelledby="demo">
+          <h2 id="demo" className="mb-3 font-semibold">Aparatos de la demostración</h2>
+          <Tarjeta className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
+            <p>
+              <strong>Cargador de laptop Acer (Chicony A17-230P1A):</strong> entrada 100–240 V ~ 3,5 A máx., salida 19,5 V ⎓ 11,8 A = 230 W.
+              Con una eficiencia de ~90 % consume a lo sumo unos 255 W de la red: ≈ 1,2 A a {VOLTAJE_RED} V. Tiene PFC (FP ≈ 0,95).
+            </p>
+            <p>
+              <strong>Plancha (para la alerta):</strong> 1000–1500 W típicos, ≈ 4,5–6,8 A a {VOLTAJE_RED} V, resistiva (FP 1). Su termostato
+              la apaga y la prende para mantener la temperatura. Enchufada junto al cargador supera el límite de 2 A y dispara el
+              sobreconsumo en unos 10 s; la laptop jugando sola nunca llega.
+            </p>
+          </Tarjeta>
         </section>
 
         <section aria-labelledby="hardware">
@@ -206,5 +233,53 @@ function EstadoSistema() {
         ))}
       </dl>
     </Tarjeta>
+  );
+}
+
+/** Ensayo con cargas reales, sin instrumento de referencia (datos en ./ensayo.ts). */
+function Ensayo() {
+  return (
+    <section aria-labelledby="ensayo">
+      <h2 id="ensayo" className="mb-3 font-semibold">Ensayo con cargas reales</h2>
+      {ENSAYO.filas.length === 0 ? (
+        <Tarjeta className="text-sm text-slate-600 dark:text-slate-300">
+          Ensayo pendiente: ejecuta <code>npm run ensayo</code> con el ESP32 midiendo el cargador.
+        </Tarjeta>
+      ) : (
+        <>
+          <div className="overflow-x-auto rounded-2xl ring-1 ring-slate-200 dark:ring-slate-800">
+            <table className="w-full text-sm tabular-nums">
+              <caption className="sr-only">Corriente medida en cada etapa del ensayo</caption>
+              <thead className="bg-slate-100 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                <tr>
+                  <th className="px-3 py-2 text-left font-medium">Etapa</th>
+                  <th className="px-2 py-2 text-right font-medium">Promedio</th>
+                  <th className="px-2 py-2 text-right font-medium">Mín – máx</th>
+                  <th className="px-2 py-2 text-right font-medium">Desvío</th>
+                  <th className="px-3 py-2 text-right font-medium">Potencia aparente</th>
+                </tr>
+              </thead>
+              <tbody className="bg-white dark:bg-slate-900">
+                {ENSAYO.filas.map((f) => (
+                  <tr key={f.etapa} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-3 py-2">{f.etapa}</td>
+                    <td className="px-2 py-2 text-right font-medium">{fmtA(f.promedioA)}</td>
+                    <td className="px-2 py-2 text-right">{fmtNum(f.minimoA)} – {fmtNum(f.maximoA)}</td>
+                    <td className="px-2 py-2 text-right">±{fmtNum(f.desvioA, 3)}</td>
+                    <td className="px-3 py-2 text-right">{fmtVA(f.promedioA)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            {ENSAYO.vueltas} vueltas, {ENSAYO.fecha ? new Date(ENSAYO.fecha).toLocaleString("es-BO") : ""}. Sin carga: 60 lecturas
+            seguidas en 0. Plancha: tramo estable (sin la subida del filtro ni el desenchufe); ≈ 1270 W, dentro de lo típico (1000–1500 W),
+            y disparó la alerta de 2 A en ~12 s. Sin instrumento de referencia se valida la coherencia, no la exactitud: precisión
+            estimada ±10–15 % (sensor, ADC, 220 V y FP supuestos).
+          </p>
+        </>
+      )}
+    </section>
   );
 }

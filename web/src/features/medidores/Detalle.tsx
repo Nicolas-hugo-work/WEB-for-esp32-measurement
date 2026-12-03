@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Boton, Encabezado, Insignia, Pestanas, Tarjeta, claseBoton, cx } from "../../components/ui";
 import { Cargando, EstadoError, EstadoVacio, Esqueleto } from "../../components/Estados";
 import { IcoAtras, IcoAviso } from "../../components/Iconos";
-import { costoBs, estadoConexion, fmtA, fmtBs, fmtKwh, fmtVA, kwh, umbralEfectivo } from "../../lib/electrica";
+import { costoBs, estadoConexion, fmtA, fmtBs, fmtKwh, fmtNum, fmtVA, fmtW, FP_ESTIMADO, kwh, umbralEfectivo } from "../../lib/electrica";
 import { agruparPorDia, fmtDia, fmtFechaHora, haceCuanto, inicioDia } from "../../lib/fechas";
 import { fallaActiva, infoFalla } from "../../lib/fallas";
 import { useAhora } from "../../lib/hooks";
@@ -145,7 +145,9 @@ function DetalleMedidor({ m, volver }: { m: Medidor; volver?: React.ReactNode })
         {ultima && m.activo ? (
           <div className="mt-3 flex items-end gap-4" aria-live="polite">
             <p className="text-4xl font-bold tabular-nums">{fmtA(ultima.corriente_a)}</p>
-            <p className="pb-1 text-sm text-slate-500 tabular-nums dark:text-slate-400">≈ {fmtVA(ultima.corriente_a)} estimados</p>
+            <p className="pb-1 text-sm text-slate-500 tabular-nums dark:text-slate-400">
+              {fmtVA(ultima.corriente_a)} · ≈ {fmtW(ultima.corriente_a)} estimados (FP {fmtNum(FP_ESTIMADO)})
+            </p>
           </div>
         ) : (
           <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
@@ -176,7 +178,7 @@ function DetalleMedidor({ m, volver }: { m: Medidor; volver?: React.ReactNode })
           </dl>
         )}
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          Estimado con corriente × 220 V (supone factor de potencia 1): la factura real suele ser algo menor.
+          Estimado: corriente medida × 220 V supuestos × factor de potencia {fmtNum(FP_ESTIMADO)} supuesto. La tarifa es plana y orientativa; la factura real es escalonada y tiene cargos fijos.
         </p>
       </Tarjeta>
 

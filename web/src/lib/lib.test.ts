@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatearCodigo, mmss, segundosRestantes } from "./codigo";
-import { costoBs, estadoConexion, fmtBs, fmtKwh, kwh, umbralEfectivo, va } from "./electrica";
+import { costoBs, estadoConexion, fmtBs, fmtKwh, fmtW, FP_ESTIMADO, kvah, kwh, umbralEfectivo, va } from "./electrica";
 import { mensajeError } from "./errores";
 import { fallaActiva, infoFalla } from "./fallas";
 import { agruparPorDia, claveDia } from "./fechas";
@@ -37,8 +37,11 @@ describe("electrica", () => {
     expect(estadoConexion("2026-11-16T11:59:59Z", false, ahora)).toBe("desvinculado");
   });
   it("energía y costo", () => {
-    // 1 A durante 1 hora completa = 220 Wh
-    expect(kwh(1, 3600)).toBeCloseTo(0.22, 6);
+    // 1 A durante 1 hora completa = 220 VAh aparentes; con FP 0,95 → 209 Wh estimados
+    expect(kvah(1, 3600)).toBeCloseTo(0.22, 6);
+    expect(FP_ESTIMADO).toBe(0.95);
+    expect(kwh(1, 3600)).toBeCloseTo(0.209, 6);
+    expect(fmtW(1)).toBe("209 W");
     expect(costoBs(10, 0.8)).toBeCloseTo(8, 6);
   });
   it("formatea consumos chicos en Wh y costos mínimos", () => {

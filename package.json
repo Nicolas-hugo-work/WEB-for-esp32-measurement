@@ -9,8 +9,10 @@
     "functions": "supabase functions serve --env-file supabase/functions/.env --no-verify-jwt",
     "simular": "node scripts/simular-esp32.mjs",
     "preparar-demo": "node scripts/preparar-demo.mjs",
+    "ensayo": "node scripts/ensayo-carga.mjs",
     "test": "node --test scripts/",
-    "defensa": "npm run defensa --prefix web"
+    "defensa": "npm run defensa --prefix web",
+    "defensa:red": "npm run defensa:red --prefix web"
   },
   "devDependencies": {
     "supabase": "^2.20.0"

@@ -51,6 +51,7 @@ export default defineConfig({
     allowedHosts: [".trycloudflare.com", ".ngrok-free.app", "localhost"],
     proxy,
   },
-  preview: { host: true, proxy },
+  // Solo en esta PC: la web de la defensa lleva la contraseña de la demo. `npm run defensa:red` pasa --host.
+  preview: { host: "localhost", proxy },
   test: { environment: "node", include: ["src/**/*.test.ts"] },
 });
